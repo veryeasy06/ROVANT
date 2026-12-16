@@ -2,30 +2,50 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0a0c" />
+  <meta name="screen-orientation" content="landscape" />
   <title>مؤيد البوس 👑 | معركة البقاء الملكية</title>
   <link rel="stylesheet" href="style.css" />
+
   <script>
     window.__GAME_BOOTED__ = false;
     window.__GAME_ERRORS__ = [];
+
     window.addEventListener('error', function(e) {
-      var msg = (e && e.message) ? e.message : 'خطأ غير متوقع في المتصفح';
+      var msg = e.message || 'خطأ غير متوقع في المتصفح';
       window.__GAME_ERRORS__.push(msg);
       var sub = document.querySelector('#loading-screen .subtitle');
       if (sub && !window.__GAME_BOOTED__) {
         sub.textContent = 'تنبيه أثناء التحميل: ' + msg;
       }
     });
+
     window.addEventListener('unhandledrejection', function(e) {
-      var msg = (e && e.reason && e.reason.message) ? e.reason.message : 'فشل تحميل وحدة برمجية';
+      var msg = e.reason?.message || 'فشل تحميل وحدة برمجية';
       window.__GAME_ERRORS__.push(msg);
       var sub = document.querySelector('#loading-screen .subtitle');
       if (sub && !window.__GAME_BOOTED__) {
         sub.textContent = 'تعذر تحميل مكتبة ثلاثية الأبعاد: ' + msg;
       }
     });
+
+    // تشغيل اللعبة بوضع ملء الشاشة والأفقي
+    window.lockGameLandscape = async function() {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        }
+
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+        }
+      } catch (error) {
+        console.log('تعذر تثبيت الوضع الأفقي:', error);
+      }
+    };
   </script>
+
   <script type="importmap">
     {
       "imports": {
@@ -33,6 +53,7 @@
       }
     }
   </script>
+
   <script>
     setTimeout(function() {
       if (!window.__GAME_BOOTED__) {
@@ -47,6 +68,7 @@
     }, 6000);
   </script>
 </head>
+
 <body>
   <canvas id="game-canvas"></canvas>
 
