@@ -510,9 +510,19 @@ class MoayadElBossGame {
     }
   }
 
-  updatePlayerVisibility() {
-    const rig = this.player && this.player.rig;
-    if (!rig || !rig.root) return;
+ updatePlayerVisibility() {
+  const rig = this.player && this.player.rig;
+  if (!rig || !rig.root) return;
+
+  if (this.player.inVehicle) {
+    rig.root.visible = false;
+    this.player.firstPersonRig.visible = false;
+    return;
+  }
+
+  rig.root.visible = this.cameraMode !== 'first';
+  this.player.firstPersonRig.visible = this.cameraMode === 'first';
+}
 
     // إخفاء جسم اللاعب في المنظور الأول إذا كان مرجع الجسم متاحاً.
     if (this.player.inVehicle) {
