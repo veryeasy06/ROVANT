@@ -897,11 +897,45 @@ html, body {
   gap: 10px;
 }
 
+/* إعدادات الهاتف */
 @media (max-width: 640px) {
   .hud-status-bottom {
     width: 48vw;
     bottom: 10px;
   }
-  .weapon-slot strong { font-size: 0.75rem; }
-  .weapon-slot small { font-size: 0.65rem; }
+
+  .weapon-slot strong {
+    font-size: 0.75rem;
+  }
+
+  .weapon-slot small {
+    font-size: 0.65rem;
+  }
+}
+
+/* تصغير أشرطة الصحة والدرع فقط دون التأثير على الأسلحة */
+.hud-status-bottom .bars-container {
+  width: 125px !important;
+  max-width: 125px !important;
+  padding: 3px 5px !important;
+  gap: 2px !important;
+}
+
+.hud-status-bottom .bar-row {
+  height: 8px !important;
+  gap: 3px !important;
+}
+
+.hud-status-bottom .bar-track {
+  height: 4px !important;
+}
+
+.hud-status-bottom .bar-icon {
+  font-size: 9px !important;
+  width: 11px !important;
+}
+
+.hud-status-bottom .bar-num {
+  font-size: 8px !important;
+  min-width: 16px !important;
 }
