@@ -510,7 +510,7 @@ class MoayadElBossGame {
     }
   }
 
- updatePlayerVisibility() {
+updatePlayerVisibility() {
   const rig = this.player && this.player.rig;
   if (!rig || !rig.root) return;
 
@@ -523,15 +523,6 @@ class MoayadElBossGame {
   rig.root.visible = this.cameraMode !== 'first';
   this.player.firstPersonRig.visible = this.cameraMode === 'first';
 }
-
-    // إخفاء جسم اللاعب في المنظور الأول إذا كان مرجع الجسم متاحاً.
-    if (this.player.inVehicle) {
-      rig.root.visible = false;
-    } else {
-      rig.root.visible = this.cameraMode !== 'first';
-    }
-  }
-
   updateCamera(dt) {
     const p = this.player;
     if (!p) return;
