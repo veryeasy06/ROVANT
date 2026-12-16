@@ -560,7 +560,7 @@ class MoayadElBossGame {
     }
 
     // منظور الشخص الثالث
-    const dist = p.inVehicle ? 9 : (p.isAiming ? 5.5 : 7.5);
+   const dist = p.inVehicle ? 9 : (p.isAiming ? 4.5 : 5.8);
     const height = p.inVehicle ? 3.2 : (p.isCrouching ? 2.1 : 2.8);
 
     const offset = new THREE.Vector3(
