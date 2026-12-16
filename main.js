@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { SoundEngine } from './audio.js';
 import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
@@ -45,7 +46,6 @@ class MoayadElBossGame {
     this.particles = [];
     this.keys = {};
 
-    // وضع الكاميرا: third أو first
     this.cameraMode = 'third';
 
     this.ui = new UIController({
@@ -113,7 +113,8 @@ class MoayadElBossGame {
         }
       },
 
-      onUseMedkit: () => this.player && this.lootManager &&
+      onUseMedkit: () =>
+        this.player && this.lootManager &&
         this.lootManager.useMedkit(this.player, this.sound),
 
       onLoot: () => this.collectNearbyLoot(),
@@ -124,13 +125,27 @@ class MoayadElBossGame {
     this.simulateBoot();
   }
 
+  updateCameraButton() {
+    const btn = document.getElementById('btn-camera');
+    if (!btn) return;
+
+    btn.textContent = this.cameraMode === 'third' ? '👁️' : '📷';
+  }
+
+  toggleCamera() {
+    if (this.mode !== 'battle' || !this.player) return;
+
+    this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
+    this.updateCameraButton();
+  }
+
   simulateBoot() {
     const fill = document.getElementById('loading-fill');
     let p = 0;
 
     const iv = setInterval(() => {
       p += 25;
-      fill.style.width = `${p}%`;
+      if (fill) fill.style.width = `${p}%`;
 
       if (p >= 100) {
         clearInterval(iv);
@@ -161,6 +176,7 @@ class MoayadElBossGame {
     document.getElementById('main-menu').classList.remove('hidden');
 
     this.clearScene();
+
     this.world = new IslandWorld(this.scene, this.quality);
     this.buildLobbyShowcase();
     this.sound.startBGM('lobby');
@@ -228,32 +244,6 @@ class MoayadElBossGame {
     this.sound.startBGM('battle');
   }
 
-  // تحديث اسم زر الكاميرا
-  updateCameraButton() {
-    const btn = document.getElementById('btn-camera');
-    if (!btn) return;
-
-    btn.textContent = this.cameraMode === 'third' ? '👁️' : '📷';
-    btn.title = this.cameraMode === 'third'
-      ? 'التحويل إلى منظور الشخص الأول'
-      : 'التحويل إلى منظور الشخص الثالث';
-  }
-
-  // تبديل المنظور
-  toggleCamera() {
-    if (this.mode !== 'battle' || !this.player) return;
-
-    this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
-    this.updateCameraButton();
-
-    // إلغاء قفل الماوس عند التبديل
-    if (document.pointerLockElement) {
-      try {
-        document.exitPointerLock();
-      } catch (_) {}
-    }
-  }
-
   bindGlobalControls() {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -261,17 +251,10 @@ class MoayadElBossGame {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // زر تبديل الكاميرا
     const cameraButton = document.getElementById('btn-camera');
 
     if (cameraButton) {
       cameraButton.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.toggleCamera();
-      });
-
-      cameraButton.addEventListener('touchend', (e) => {
         e.preventDefault();
         e.stopPropagation();
         this.toggleCamera();
@@ -296,11 +279,7 @@ class MoayadElBossGame {
 
       for (const t of e.changedTouches) {
         if (t.identifier === lookTouchId) {
-          this.rotateCamera(
-            t.clientX - lastX,
-            t.clientY - lastY
-          );
-
+          this.rotateCamera(t.clientX - lastX, t.clientY - lastY);
           lastX = t.clientX;
           lastY = t.clientY;
         }
@@ -309,9 +288,7 @@ class MoayadElBossGame {
 
     this.canvas.addEventListener('touchend', (e) => {
       for (const t of e.changedTouches) {
-        if (t.identifier === lookTouchId) {
-          lookTouchId = null;
-        }
+        if (t.identifier === lookTouchId) lookTouchId = null;
       }
     });
 
@@ -327,7 +304,6 @@ class MoayadElBossGame {
       if (e.code === 'KeyE') this.toggleVehicle();
       if (e.code === 'KeyH') this.lootManager.useMedkit(this.player, this.sound);
       if (e.code === 'KeyC') this.player.isCrouching = !this.player.isCrouching;
-
       if (e.code === 'KeyV') this.toggleCamera();
     });
 
@@ -368,7 +344,6 @@ class MoayadElBossGame {
     if (!this.player) return;
 
     const factor = 0.0045 * this.sensitivity;
-
     this.player.yaw -= dx * factor;
 
     this.player.pitch = THREE.MathUtils.clamp(
@@ -406,9 +381,7 @@ class MoayadElBossGame {
     const st = p.currentWeaponState;
     const spec = p.currentWeaponSpec;
 
-    if (!st || !spec || p.reloading || p.fireCooldown > 0 || p.inVehicle) {
-      return;
-    }
+    if (!st || !spec || p.reloading || p.fireCooldown > 0 || p.inVehicle) return;
 
     if (st.ammo <= 0) {
       p.startReload(this.sound);
@@ -510,11 +483,7 @@ class MoayadElBossGame {
 
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
-
-    this.tracers.push({
-      line,
-      life: 0.08
-    });
+    this.tracers.push({ line, life: 0.08 });
   }
 
   spawnBurst(pos, color) {
@@ -538,28 +507,16 @@ class MoayadElBossGame {
     }
   }
 
-  // التحكم بالظهور حسب منظور الكاميرا
   updatePlayerVisibility() {
     const rig = this.player && this.player.rig;
-    if (!rig) return;
+    if (!rig || !rig.root) return;
 
+    // إخفاء جسم اللاعب في المنظور الأول إذا كان مرجع الجسم متاحاً.
     if (this.player.inVehicle) {
       rig.root.visible = false;
-      return;
+    } else {
+      rig.root.visible = this.cameraMode !== 'first';
     }
-
-    rig.root.visible = true;
-
-    const firstPerson = this.cameraMode === 'first';
-
-    if (rig.torso) rig.torso.visible = !firstPerson;
-    if (rig.headGroup) rig.headGroup.visible = !firstPerson;
-    if (rig.leftLeg) rig.leftLeg.visible = !firstPerson;
-    if (rig.rightLeg) rig.rightLeg.visible = !firstPerson;
-    if (rig.leftArm) rig.leftArm.visible = !firstPerson;
-
-    // إبقاء الذراع اليمنى ظاهرة حتى يبقى السلاح معها
-    if (rig.rightArm) rig.rightArm.visible = true;
   }
 
   updateCamera(dt) {
@@ -569,13 +526,11 @@ class MoayadElBossGame {
     this.updatePlayerVisibility();
 
     const targetFov = p.isAiming ? 55 : (p.isSprinting ? 75 : 72);
-
     this.camera.fov = THREE.MathUtils.lerp(
       this.camera.fov,
       targetFov,
       dt * 8
     );
-
     this.camera.updateProjectionMatrix();
 
     // منظور الشخص الأول
@@ -612,13 +567,10 @@ class MoayadElBossGame {
     );
 
     const camPos = p.position.clone().add(offset);
-
     const groundAtCam =
       this.world.getTerrainHeight(camPos.x, camPos.z) + 0.7;
 
-    if (camPos.y < groundAtCam) {
-      camPos.y = groundAtCam;
-    }
+    if (camPos.y < groundAtCam) camPos.y = groundAtCam;
 
     this.camera.position.lerp(
       camPos,
@@ -736,4 +688,40 @@ class MoayadElBossGame {
 
         if (this.tracers[i].life <= 0) {
           this.scene.remove(this.tracers[i].line);
-          this.tracers.splice(i, 1
+          this.tracers.splice(i, 1);
+        }
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+
+        pt.life -= dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+
+        if (pt.life <= 0) {
+          this.scene.remove(pt.mesh);
+          this.particles.splice(i, 1);
+        }
+      }
+
+      this.updateCamera(dt);
+
+      const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
+      const aliveCount = aliveBots + (this.player.alive ? 1 : 0);
+
+      this.ui.updateHUD({
+        player: this.player,
+        aliveCount,
+        kills: this.kills,
+        matchTime: this.matchTime,
+        safeZone: this.safeZone,
+        lootManager: this.lootManager,
+        nearCrate: this.lootManager.getNearestCrate(this.player.position),
+        nearVehicle: this.player.position.distanceTo(this.vehicle.position) < 4.2,
+        bots: this.enemyManager.bots,
+        vehicle: this.vehicle
+      });
+
+      if (!this.player.alive) {
+        this.endMatch(false);
+     
