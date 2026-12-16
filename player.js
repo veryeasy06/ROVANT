@@ -172,6 +172,7 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   };
 }
 
+// إنشاء الأذرع واليدين في منظور الشخص الأول
 function createFirstPersonArms(charConfig) {
   const group = new THREE.Group();
 
@@ -185,35 +186,56 @@ function createFirstPersonArms(charConfig) {
     roughness: 0.7
   });
 
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: charConfig.accentColor,
+    metalness: 0.25,
+    roughness: 0.5
+  });
+
   function makeArm(x, y, z, rotationZ) {
     const arm = new THREE.Group();
+
     arm.position.set(x, y, z);
     arm.rotation.z = rotationZ;
 
     const sleeve = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.42, 0.18),
+      new THREE.BoxGeometry(0.19, 0.48, 0.21),
       sleeveMat
     );
-    sleeve.position.y = -0.16;
+
+    sleeve.position.set(0, -0.16, 0);
     arm.add(sleeve);
 
+    const cuff = new THREE.Mesh(
+      new THREE.BoxGeometry(0.195, 0.07, 0.215),
+      accentMat
+    );
+
+    cuff.position.set(0, -0.34, 0);
+    arm.add(cuff);
+
     const hand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.16, 0.16),
+      new THREE.BoxGeometry(0.15, 0.17, 0.18),
       skinMat
     );
-    hand.position.set(0, -0.39, -0.025);
+
+    hand.position.set(0, -0.42, -0.07);
     arm.add(hand);
 
     group.add(arm);
     return arm;
   }
 
-  const leftArm = makeArm(-0.3, -0.22, -0.55, -0.25);
-  const rightArm = makeArm(0.3, -0.2, -0.55, 0.25);
+  // الذراع اليسرى واليمنى
+  const leftArm = makeArm(-0.32, -0.08, -0.88, -0.18);
+  const rightArm = makeArm(0.32, -0.08, -0.88, 0.18);
 
+  // مكان تركيب السلاح في منظور الشخص الأول
   const weaponMount = new THREE.Group();
-  weaponMount.position.set(0.12, -0.34, -0.78);
+
+  weaponMount.position.set(0.08, -0.23, -1.02);
   weaponMount.rotation.y = 0.02;
+
   group.add(weaponMount);
 
   group.userData.leftArm = leftArm;
@@ -298,10 +320,12 @@ export class PlayerController {
       this.weaponMesh = mesh;
 
       const fpMesh = createWeaponMesh(st.id);
+
+      // حجم السلاح في منظور الشخص الأول
       fpMesh.scale.setScalar(1.35);
       fpMesh.position.set(0, 0, 0);
-      fpMount.add(fpMesh);
 
+      fpMount.add(fpMesh);
       this.firstPersonWeaponMesh = fpMesh;
 
       this.usedWeapons.add(WEAPON_CATALOG[st.id].name);
@@ -506,6 +530,7 @@ export class PlayerController {
 
     this.rig.rightArm.rotation.x = this.recoilOffset * 2.4;
 
+    // حركة الأذرع والسلاح في منظور الشخص الأول
     const fpArms = this.firstPersonRig.userData;
 
     const walkBob = isMoving
@@ -522,7 +547,8 @@ export class PlayerController {
     }
 
     if (this.reloading) {
-      this.firstPersonRig.rotation.x = Math.sin(this.reloadTimer * 5) * 0.06;
+      this.firstPersonRig.rotation.x =
+        Math.sin(this.reloadTimer * 5) * 0.06;
     } else {
       this.firstPersonRig.rotation.x = 0;
     }
