@@ -722,6 +722,17 @@ class MoayadElBossGame {
         vehicle: this.vehicle
       });
 
-      if (!this.player.alive) {
+    if (!this.player.alive) {
         this.endMatch(false);
-     
+      } else if (aliveBots === 0) {
+        this.endMatch(true);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new MoayadElBossGame();
+});
