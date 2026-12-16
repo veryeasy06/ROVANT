@@ -13,6 +13,7 @@ import { UIController } from './interface.js';
 class MoayadElBossGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
@@ -24,14 +25,15 @@ class MoayadElBossGame {
     this.renderer.shadowMap.enabled = true;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(
-  62,
-  window.innerWidth / window.innerHeight,
-  0.2,
-  480
-);
 
-this.scene.add(this.camera);
+    this.camera = new THREE.PerspectiveCamera(
+      62,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      480
+    );
+
+    this.scene.add(this.camera);
 
     this.sound = new SoundEngine();
     this.selectedCharacter = CHARACTERS[0];
@@ -47,7 +49,6 @@ this.scene.add(this.camera);
     this.tracers = [];
     this.particles = [];
     this.keys = {};
-
     this.cameraMode = 'third';
 
     this.ui = new UIController({
@@ -139,6 +140,7 @@ this.scene.add(this.camera);
 
     this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
     this.updateCameraButton();
+    this.updatePlayerVisibility();
   }
 
   simulateBoot() {
@@ -159,22 +161,31 @@ this.scene.add(this.camera);
     }, 180);
   }
 
-  
-clearScene() {
-  for (const child of [...this.scene.children]) {
-    if (child !== this.camera) {
-      this.scene.remove(child);
+  clearFirstPersonRig() {
+    if (this.player && this.player.firstPersonRig) {
+      this.camera.remove(this.player.firstPersonRig);
     }
   }
 
-  this.tracers = [];
-  this.particles = [];
-}
+  clearScene() {
+    for (const child of [...this.scene.children]) {
+      if (child !== this.camera) {
+        this.scene.remove(child);
+      }
+    }
+
+    this.tracers = [];
+    this.particles = [];
+  }
 
   enterLobby() {
+    this.clearFirstPersonRig();
+
     this.mode = 'lobby';
     this.paused = false;
     this.isFiring = false;
+    this.cameraMode = 'third';
+    this.player = null;
 
     document.getElementById('battle-hud').classList.add('hidden');
     document.getElementById('end-screen').classList.add('hidden');
@@ -215,8 +226,10 @@ clearScene() {
 
   startBattle() {
     if (window.lockGameLandscape) {
-  window.lockGameLandscape();
-}
+      window.lockGameLandscape();
+    }
+
+    this.clearFirstPersonRig();
     this.sound.init();
 
     this.mode = 'battle';
@@ -239,7 +252,13 @@ clearScene() {
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
-    this.camera.add(this.player.firstPersonRig);
+
+    if (this.player.firstPersonRig) {
+      this.player.firstPersonRig.visible = false;
+      this.camera.add(this.player.firstPersonRig);
+      this.player.firstPersonRig.position.set(0, 0, 0);
+    }
+
     this.player.position.set(
       0,
       this.world.getTerrainHeight(0, 0),
@@ -304,7 +323,7 @@ clearScene() {
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
 
-      if (this.mode !== 'battle') return;
+      if (this.mode !== 'battle' || !this.player) return;
 
       if (e.code === 'Space') this.player.jump();
       if (e.code === 'KeyR') this.player.startReload(this.sound);
@@ -387,6 +406,8 @@ clearScene() {
 
   firePlayerWeapon() {
     const p = this.player;
+    if (!p) return;
+
     const st = p.currentWeaponState;
     const spec = p.currentWeaponSpec;
 
@@ -404,8 +425,15 @@ clearScene() {
 
     this.sound.playGunshot(spec.id);
 
-    if (p.weaponMesh) {
-      const mf = p.weaponMesh.getObjectByName('muzzleFlash');
+    const weaponMeshes = [
+      p.weaponMesh,
+      p.firstPersonWeaponMesh
+    ];
+
+    for (const weaponMesh of weaponMeshes) {
+      if (!weaponMesh) continue;
+
+      const mf = weaponMesh.getObjectByName('muzzleFlash');
 
       if (mf) {
         mf.material.opacity = 1;
@@ -516,19 +544,27 @@ clearScene() {
     }
   }
 
-updatePlayerVisibility() {
-  const rig = this.player && this.player.rig;
-  if (!rig || !rig.root) return;
+  updatePlayerVisibility() {
+    if (!this.player || !this.player.rig) return;
 
-  if (this.player.inVehicle) {
-    rig.root.visible = false;
-    this.player.firstPersonRig.visible = false;
-    return;
+    const rig = this.player.rig;
+    const firstPersonRig = this.player.firstPersonRig;
+
+    if (!rig.root) return;
+
+    if (this.player.inVehicle) {
+      rig.root.visible = false;
+      if (firstPersonRig) firstPersonRig.visible = false;
+      return;
+    }
+
+    rig.root.visible = this.cameraMode !== 'first';
+
+    if (firstPersonRig) {
+      firstPersonRig.visible = this.cameraMode === 'first';
+    }
   }
 
-  rig.root.visible = this.cameraMode !== 'first';
-  this.player.firstPersonRig.visible = this.cameraMode === 'first';
-}
   updateCamera(dt) {
     const p = this.player;
     if (!p) return;
@@ -536,11 +572,13 @@ updatePlayerVisibility() {
     this.updatePlayerVisibility();
 
     const targetFov = p.isAiming ? 55 : (p.isSprinting ? 75 : 72);
+
     this.camera.fov = THREE.MathUtils.lerp(
       this.camera.fov,
       targetFov,
       dt * 8
     );
+
     this.camera.updateProjectionMatrix();
 
     // منظور الشخص الأول
@@ -567,7 +605,7 @@ updatePlayerVisibility() {
     }
 
     // منظور الشخص الثالث
-  const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.0);
+    const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.0);
     const height = p.inVehicle ? 3.2 : (p.isCrouching ? 1.7 : 2.1);
 
     const offset = new THREE.Vector3(
@@ -732,7 +770,7 @@ updatePlayerVisibility() {
         vehicle: this.vehicle
       });
 
-    if (!this.player.alive) {
+      if (!this.player.alive) {
         this.endMatch(false);
       } else if (aliveBots === 0) {
         this.endMatch(true);
