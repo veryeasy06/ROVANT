@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -7,6 +8,39 @@
   <meta name="screen-orientation" content="landscape" />
   <title>مؤيد البوس 👑 | معركة البقاء الملكية</title>
   <link rel="stylesheet" href="style.css" />
+
+  <style>
+    /* تصغير أشرطة الصحة والدرع */
+    .bars-container {
+      width: 170px !important;
+      max-width: 35vw !important;
+      gap: 4px !important;
+    }
+
+    .bar-row {
+      height: 13px !important;
+      gap: 5px !important;
+    }
+
+    .bar-track {
+      height: 8px !important;
+    }
+
+    .bar-icon {
+      font-size: 12px !important;
+    }
+
+    .bar-num {
+      font-size: 10px !important;
+    }
+
+    @media (max-width: 700px) and (orientation: landscape) {
+      .bars-container {
+        width: 145px !important;
+        max-width: 30vw !important;
+      }
+    }
+  </style>
 
   <script>
     window.__GAME_BOOTED__ = false;
@@ -30,7 +64,6 @@
       }
     });
 
-    // تشغيل اللعبة بوضع ملء الشاشة والأفقي
     window.lockGameLandscape = async function() {
       try {
         if (!document.fullscreenElement) {
