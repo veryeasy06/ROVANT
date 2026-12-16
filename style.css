@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap');
 
 :root {
@@ -568,15 +569,15 @@ html, body {
 /* أشرطة الحالة السفلية */
 .hud-status-bottom {
   position: fixed;
-  bottom: 14px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   pointer-events: auto;
-  width: min(440px, 62vw);
+  width: 260px;
 }
 
 .bars-container {
@@ -619,9 +620,10 @@ html, body {
   text-align: left;
 }
 
+/* خانات الأسلحة */
 .weapons-dock {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   justify-content: center;
 }
@@ -631,8 +633,8 @@ html, body {
   background: var(--panel-bg);
   border: 1px solid rgba(255,255,255,0.18);
   color: #fff;
-  border-radius: 12px;
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 3px 5px;
   text-align: right;
   cursor: pointer;
   position: relative;
@@ -645,29 +647,31 @@ html, body {
 
 .weapon-slot strong {
   display: block;
-  font-size: 0.85rem;
+  font-size: 10px;
   color: var(--gold-bright);
 }
 
 .weapon-slot small {
-  font-size: 0.72rem;
+  font-size: 9px;
   color: #ccc;
 }
 
 .slot-num {
   position: absolute;
-  top: 4px;
-  left: 8px;
-  font-size: 0.7rem;
+  top: 2px;
+  left: 4px;
+  font-size: 8px;
   color: var(--gold);
 }
 
+/* أزرار الدواء والحقيبة */
 .consumable-btn {
   background: var(--panel-bg);
   border: 1px solid var(--border-gold);
   color: #fff;
-  border-radius: 12px;
-  padding: 0 12px;
+  border-radius: 8px;
+  padding: 3px 7px;
+  font-size: 10px;
   font-weight: 900;
   cursor: pointer;
 }
@@ -675,14 +679,14 @@ html, body {
 /* الحقيبة */
 .bag-panel {
   position: fixed;
-  bottom: 125px;
+  bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(340px, 85vw);
+  width: min(280px, 75vw);
   background: var(--panel-bg);
   border: 1px solid var(--gold);
-  border-radius: 14px;
-  padding: 12px;
+  border-radius: 10px;
+  padding: 8px;
   pointer-events: auto;
   z-index: 25;
 }
@@ -705,15 +709,16 @@ html, body {
 .bag-items {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  font-size: 0.82rem;
+  gap: 4px;
+  font-size: 10px;
 }
 
 .bag-chip {
   background: rgba(255,255,255,0.08);
-  padding: 4px 10px;
+  padding: 2px 6px;
   border-radius: 8px;
   border: 1px solid rgba(245,185,66,0.3);
+  font-size: 10px;
 }
 
 /* تحكم الهاتف باللمس */
@@ -900,20 +905,20 @@ html, body {
 /* إعدادات الهاتف */
 @media (max-width: 640px) {
   .hud-status-bottom {
-    width: 48vw;
+    width: 260px;
     bottom: 10px;
   }
 
   .weapon-slot strong {
-    font-size: 0.75rem;
+    font-size: 10px;
   }
 
   .weapon-slot small {
-    font-size: 0.65rem;
+    font-size: 9px;
   }
 }
 
-/* تصغير أشرطة الصحة والدرع فقط دون التأثير على الأسلحة */
+/* تصغير الدم والدرع */
 .hud-status-bottom .bars-container {
   width: 125px !important;
   max-width: 125px !important;
