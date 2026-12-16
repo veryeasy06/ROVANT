@@ -25,11 +25,13 @@ class MoayadElBossGame {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
-      62,
-      window.innerWidth / window.innerHeight,
-      0.2,
-      480
-    );
+  62,
+  window.innerWidth / window.innerHeight,
+  0.2,
+  480
+);
+
+this.scene.add(this.camera);
 
     this.sound = new SoundEngine();
     this.selectedCharacter = CHARACTERS[0];
