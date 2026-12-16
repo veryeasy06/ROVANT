@@ -124,7 +124,7 @@ html, body {
   transition: width 0.25s ease;
 }
 
-/* الشاشة الرئيسية (اللوبي) */
+/* الشاشة الرئيسية */
 .lobby-header {
   display: flex;
   justify-content: space-between;
@@ -630,6 +630,7 @@ html, body {
 
 .weapon-slot {
   flex: 1;
+  min-width: 0;
   background: var(--panel-bg);
   border: 1px solid rgba(255,255,255,0.18);
   color: #fff;
@@ -943,4 +944,89 @@ html, body {
 .hud-status-bottom .bar-num {
   font-size: 8px !important;
   min-width: 16px !important;
+}
+
+/* تصغير مكان الأسلحة والدواء والحقيبة */
+.hud-status-bottom .weapons-dock {
+  width: 220px !important;
+  max-width: 55vw !important;
+  gap: 3px !important;
+  margin-top: 2px !important;
+  align-items: center !important;
+}
+
+.hud-status-bottom .weapon-slot {
+  min-width: 0 !important;
+  flex: 1 1 0 !important;
+  padding: 3px 4px !important;
+  border-radius: 6px !important;
+  min-height: 29px !important;
+}
+
+.hud-status-bottom .weapon-slot strong {
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+
+.hud-status-bottom .weapon-slot small {
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+}
+
+.hud-status-bottom .weapon-slot .slot-num {
+  font-size: 7px !important;
+  top: 1px !important;
+  left: 3px !important;
+}
+
+.hud-status-bottom .weapons-dock .consumable-btn {
+  flex: 0 0 29px !important;
+  width: 29px !important;
+  min-width: 29px !important;
+  max-width: 29px !important;
+  height: 29px !important;
+  min-height: 29px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+}
+
+#hud-medkits {
+  font-size: 8px !important;
+}
+
+/* حجم إضافي للشاشات الأفقية الصغيرة */
+@media (max-width: 700px) and (orientation: landscape) {
+  .hud-status-bottom .weapons-dock {
+    width: 195px !important;
+    max-width: 50vw !important;
+    gap: 2px !important;
+  }
+
+  .hud-status-bottom .weapon-slot {
+    padding: 2px !important;
+    min-height: 26px !important;
+  }
+
+  .hud-status-bottom .weapon-slot strong {
+    font-size: 8px !important;
+  }
+
+  .hud-status-bottom .weapon-slot small {
+    font-size: 7px !important;
+  }
+
+  .hud-status-bottom .weapons-dock .consumable-btn {
+    flex-basis: 26px !important;
+    width: 26px !important;
+    min-width: 26px !important;
+    max-width: 26px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    font-size: 10px !important;
+  }
 }
