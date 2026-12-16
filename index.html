@@ -6,12 +6,47 @@
   <meta name="theme-color" content="#0a0a0c" />
   <title>مؤيد البوس 👑 | معركة البقاء الملكية</title>
   <link rel="stylesheet" href="style.css" />
+  <script>
+    // نظام إنقاذ تلقائي إذا تأخر أو تعطل استيراد Three.js أو وحدة main.js على بعض الشبكات
+    window.__GAME_BOOTED__ = false;
+    window.__GAME_ERRORS__ = [];
+    window.addEventListener('error', function(e) {
+      var msg = (e && e.message) ? e.message : 'خطأ غير متوقع في المتصفح';
+      window.__GAME_ERRORS__.push(msg);
+      var sub = document.querySelector('#loading-screen .subtitle');
+      if (sub && !window.__GAME_BOOTED__) {
+        sub.textContent = 'تنبيه أثناء التحميل: ' + msg;
+      }
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      var msg = (e && e.reason && e.reason.message) ? e.reason.message : 'فشل تحميل وحدة برمجية';
+      window.__GAME_ERRORS__.push(msg);
+      var sub = document.querySelector('#loading-screen .subtitle');
+      if (sub && !window.__GAME_BOOTED__) {
+        sub.textContent = 'تعذر تحميل مكتبة ثلاثية الأبعاد: ' + msg;
+      }
+    });
+  </script>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+        "three": "https://esm.sh/three@0.160.0"
       }
     }
+  </script>
+  <script>
+    // إذا لم تبدأ اللعبة خلال 6 ثوانٍ بسبب حجب CDN أو بطء الشبكة، نحاول إعادة تحميل main.js أو إظهار زر إعادة المحاولة
+    setTimeout(function() {
+      if (!window.__GAME_BOOTED__) {
+        var loading = document.getElementById('loading-screen');
+        if (loading && !loading.classList.contains('hidden')) {
+          var sub = loading.querySelector('.subtitle');
+          if (sub) {
+            sub.innerHTML = 'التحميل يستغرق وقتاً أطول من المعتاد على الشبكة. <br><button onclick="location.reload(true)" style="margin-top:10px;padding:8px 16px;border-radius:10px;border:1px solid #f5b942;background:#1a1a22;color:#ffe07d;font-weight:bold;cursor:pointer;">إعادة المحاولة</button>';
+          }
+        }
+      }
+    }, 6000);
   </script>
 </head>
 <body>
