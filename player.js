@@ -461,7 +461,7 @@ export class PlayerController {
 
       const fpMesh = createWeaponMesh(st.id);
 
-      fpMesh.scale.setScalar(1.2);
+      fpMesh.scale.setScalar(0.85);
       fpMesh.position.set(0, 0, 0);
 
       fpMount.add(fpMesh);
