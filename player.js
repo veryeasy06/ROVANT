@@ -172,109 +172,109 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   };
 }
 
-// إنشاء ذراع ويد ناعمة لمنظور الشخص الأول
+// إنشاء ذراعين ويدين مرتبطتين بالسلاح
 function createFirstPersonArms(charConfig) {
   const group = new THREE.Group();
 
+  const weaponMount = new THREE.Group();
+
+  // موضع السلاح أمام الكاميرا
+  weaponMount.position.set(0.10, -0.30, -0.92);
+  weaponMount.rotation.set(-0.025, -0.035, -0.025);
+
+  group.add(weaponMount);
+
+  group.userData.weaponMount = weaponMount;
+  group.userData.leftArm = null;
+  group.userData.rightArm = null;
+
+  return group;
+}
+
+// إنشاء قطعة ذراع ناعمة بين نقطتين
+function createArmSegment(start, end, radiusStart, radiusEnd, material) {
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      radiusEnd,
+      radiusStart,
+      length,
+      16,
+      1
+    ),
+    material
+  );
+
+  mesh.position.copy(start).add(end).multiplyScalar(0.5);
+
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction.normalize()
+  );
+
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+
+  return mesh;
+}
+
+// إضافة يدين حسب نوع السلاح
+function attachWeaponHands(weaponMount, charConfig, weaponId) {
   const sleeveMat = new THREE.MeshStandardMaterial({
     color: charConfig.primaryColor,
-    roughness: 0.82
+    roughness: 0.8
   });
 
   const skinMat = new THREE.MeshStandardMaterial({
     color: 0xe0ac8b,
-    roughness: 0.8
+    roughness: 0.85
   });
 
-  const accentMat = new THREE.MeshStandardMaterial({
+  const cuffMat = new THREE.MeshStandardMaterial({
     color: charConfig.accentColor,
     metalness: 0.25,
     roughness: 0.55
   });
 
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: charConfig.secondaryColor,
-    roughness: 0.8
-  });
+  const handGroups = [];
 
-  // إنشاء جزء أسطواني ناعم بين نقطتين
-  function makeSegment(start, end, radiusStart, radiusEnd, material) {
-    const direction = new THREE.Vector3().subVectors(end, start);
-    const length = direction.length();
+  const isPistol = weaponId === 'pistol';
 
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        radiusEnd,
-        radiusStart,
-        length,
-        12,
-        1
-      ),
-      material
-    );
-
-    mesh.position.copy(start).add(end).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      direction.normalize()
-    );
-
-    return mesh;
-  }
-
-  function makeJoint(position, radius, material) {
-    const joint = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 14, 12),
-      material
-    );
-
-    joint.position.copy(position);
-    return joint;
-  }
-
-  function makeHand(position, rotationZ = 0) {
+  // إضافة كف اليد والأصابع
+  function createHand() {
     const hand = new THREE.Group();
-    hand.position.copy(position);
-    hand.rotation.z = rotationZ;
 
-    // راحة اليد
     const palm = new THREE.Mesh(
-      new THREE.SphereGeometry(0.085, 16, 12),
+      new THREE.SphereGeometry(0.075, 16, 12),
       skinMat
     );
 
-    palm.scale.set(0.9, 1.15, 1.05);
+    palm.scale.set(0.9, 1.1, 0.85);
     hand.add(palm);
 
-    // الإبهام
-    const thumb = makeSegment(
-      new THREE.Vector3(-0.055, 0.015, -0.015),
-      new THREE.Vector3(-0.095, -0.025, -0.045),
-      0.035,
-      0.026,
-      skinMat
-    );
-    hand.add(thumb);
+    // أصابع ملتفة حول المقبض
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 0.027;
 
-    // أصابع مبسطة منحنية للإمساك بالسلاح
-    for (let i = 0; i < 3; i++) {
-      const offset = (i - 1) * 0.035;
-
-      const finger = makeSegment(
-        new THREE.Vector3(offset, -0.045, -0.025),
-        new THREE.Vector3(offset + 0.01, -0.065, -0.09),
-        0.022,
+      const finger = createArmSegment(
+        new THREE.Vector3(x, -0.025, -0.025),
+        new THREE.Vector3(x, -0.055, -0.075),
         0.018,
+        0.014,
         skinMat
       );
 
       hand.add(finger);
     }
 
-    // مفاصل الأصابع
+    // الإبهام
     hand.add(
-      makeJoint(
-        new THREE.Vector3(0.01, -0.065, -0.09),
+      createArmSegment(
+        new THREE.Vector3(-0.055, 0.015, 0),
+        new THREE.Vector3(-0.07, -0.025, -0.045),
+        0.026,
         0.019,
         skinMat
       )
@@ -283,93 +283,105 @@ function createFirstPersonArms(charConfig) {
     return hand;
   }
 
-  // الكتف إلى الرسغ
-  function makeArm(start, elbow, wrist, side) {
+  // إنشاء ذراع كامل ينتهي عند اليد
+  function createArm(side, handPosition, elbowPosition, shoulderPosition) {
     const arm = new THREE.Group();
 
-    const localStart = start.clone();
-    const localElbow = elbow.clone();
-    const localWrist = wrist.clone();
+    const shoulder = new THREE.Vector3(...shoulderPosition);
+    const elbow = new THREE.Vector3(...elbowPosition);
+    const wrist = new THREE.Vector3(...handPosition);
 
-    // الجزء العلوي من الكم
-    const upperSleeve = makeSegment(
-      localStart,
-      localElbow,
-      0.105,
-      0.09,
+    arm.add(
+      createArmSegment(
+        shoulder,
+        elbow,
+        0.105,
+        0.09,
+        sleeveMat
+      )
+    );
+
+    arm.add(
+      createArmSegment(
+        elbow,
+        wrist,
+        0.09,
+        0.068,
+        sleeveMat
+      )
+    );
+
+    const elbowJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 16, 12),
       sleeveMat
     );
 
-    // الجزء السفلي من الكم
-    const lowerSleeve = makeSegment(
-      localElbow,
-      localWrist,
-      0.09,
-      0.07,
-      sleeveMat
+    elbowJoint.position.copy(elbow);
+    arm.add(elbowJoint);
+
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.071, 0.071, 0.065, 16),
+      cuffMat
     );
 
-    arm.add(upperSleeve, lowerSleeve);
-
-    // مفصل الكوع
-    arm.add(makeJoint(localElbow, 0.091, sleeveMat));
-
-    // حافة الكم عند المعصم
-    const cuff = makeSegment(
-      localWrist.clone().add(new THREE.Vector3(0, 0.025, 0)),
-      localWrist.clone().add(new THREE.Vector3(0, -0.025, 0)),
-      0.075,
-      0.075,
-      accentMat
-    );
-
+    cuff.position.copy(wrist);
+    cuff.rotation.x = Math.PI / 2;
     arm.add(cuff);
 
-    // اليد
-    const handPosition = localWrist.clone();
-    handPosition.z -= 0.015;
-    handPosition.y -= 0.055;
+    const hand = createHand();
 
-    const hand = makeHand(
-      handPosition,
-      side === 'left' ? -0.12 : 0.12
-    );
+    hand.position.copy(wrist);
+    hand.position.z -= 0.045;
+
+    if (side === 'left') {
+      hand.rotation.set(-0.45, 0.15, -0.15);
+    } else {
+      hand.rotation.set(-0.3, -0.12, 0.12);
+    }
 
     arm.add(hand);
 
-    group.add(arm);
+    weaponMount.add(arm);
+    handGroups.push(arm);
+
     return arm;
   }
 
-  // الذراع اليسرى: تتجه نحو مقدمة السلاح
-  const leftArm = makeArm(
-    new THREE.Vector3(-0.48, -0.48, -0.63),
-    new THREE.Vector3(-0.34, -0.35, -0.95),
-    new THREE.Vector3(-0.13, -0.31, -1.27),
-    'left'
+  // اليد اليمنى: تمسك مقبض السلاح
+  const rightArm = createArm(
+    'right',
+    [0.015, -0.105, 0.13],
+    [0.28, -0.25, 0.30],
+    [0.53, -0.48, 0.43]
   );
 
-  // الذراع اليمنى: تمسك مقبض السلاح
-  const rightArm = makeArm(
-    new THREE.Vector3(0.48, -0.48, -0.63),
-    new THREE.Vector3(0.36, -0.37, -0.82),
-    new THREE.Vector3(0.17, -0.39, -0.96),
-    'right'
-  );
+  // المسدس يحتاج يد واحدة فقط
+  let leftArm = null;
 
-  // قاعدة السلاح في منظور الشخص الأول
-  const weaponMount = new THREE.Group();
+  if (!isPistol) {
+    let supportZ = -0.30;
 
-  weaponMount.position.set(0.08, -0.29, -1.02);
-  weaponMount.rotation.set(0, 0.02, 0);
+    if (weaponId === 'sniper') {
+      supportZ = -0.48;
+    }
 
-  group.add(weaponMount);
+    if (weaponId === 'shotgun') {
+      supportZ = -0.28;
+    }
 
-  group.userData.leftArm = leftArm;
-  group.userData.rightArm = rightArm;
-  group.userData.weaponMount = weaponMount;
+    // اليد اليسرى تسند مقدمة السلاح من الأسفل
+    leftArm = createArm(
+      'left',
+      [0.005, -0.105, supportZ],
+      [-0.24, -0.28, supportZ + 0.12],
+      [-0.52, -0.49, supportZ + 0.30]
+    );
+  }
 
-  return group;
+  return {
+    leftArm,
+    rightArm
+  };
 }
 
 export class PlayerController {
@@ -443,17 +455,28 @@ export class PlayerController {
 
     if (st) {
       const mesh = createWeaponMesh(st.id);
+
       this.rig.weaponMount.add(mesh);
       this.weaponMesh = mesh;
 
       const fpMesh = createWeaponMesh(st.id);
 
-      // حجم السلاح في منظور الشخص الأول
       fpMesh.scale.setScalar(1.2);
       fpMesh.position.set(0, 0, 0);
 
       fpMount.add(fpMesh);
+
       this.firstPersonWeaponMesh = fpMesh;
+
+      // تركيب اليدين على نفس مجموعة السلاح
+      const hands = attachWeaponHands(
+        fpMount,
+        this.charConfig,
+        st.id
+      );
+
+      this.firstPersonRig.userData.leftArm = hands.leftArm;
+      this.firstPersonRig.userData.rightArm = hands.rightArm;
 
       this.usedWeapons.add(WEAPON_CATALOG[st.id].name);
     } else {
@@ -657,25 +680,29 @@ export class PlayerController {
 
     this.rig.rightArm.rotation.x = this.recoilOffset * 2.4;
 
-    // حركة الذراعين والسلاح في منظور الشخص الأول
+    // حركة السلاح واليدين كمجموعة واحدة
     const fpArms = this.firstPersonRig.userData;
 
     const walkBob = isMoving
-      ? Math.sin(this.animTime * 1.5) * 0.018
-      : Math.sin(this.animTime) * 0.006;
+      ? Math.sin(this.animTime * 1.5) * 0.012
+      : Math.sin(this.animTime) * 0.004;
 
     this.firstPersonRig.position.y = walkBob;
 
-    fpArms.leftArm.rotation.x = this.recoilOffset * 0.8;
-    fpArms.rightArm.rotation.x = this.recoilOffset * 1.2;
-
     if (this.isSprinting && isMoving && !this.isAiming) {
-      this.firstPersonRig.position.y -= 0.045;
+      this.firstPersonRig.position.y -= 0.035;
     }
+
+    // ارتداد خفيف عند إطلاق النار
+    this.firstPersonRig.userData.weaponMount.position.y =
+      -0.30 - this.recoilOffset * 0.08;
+
+    this.firstPersonRig.userData.weaponMount.rotation.x =
+      -0.025 - this.recoilOffset * 0.35;
 
     if (this.reloading) {
       this.firstPersonRig.rotation.x =
-        Math.sin(this.reloadTimer * 5) * 0.06;
+        Math.sin(this.reloadTimer * 5) * 0.035;
     } else {
       this.firstPersonRig.rotation.x = 0;
     }
