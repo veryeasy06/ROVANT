@@ -157,14 +157,17 @@ class MoayadElBossGame {
     }, 180);
   }
 
-  clearScene() {
-    while (this.scene.children.length > 0) {
-      this.scene.remove(this.scene.children[0]);
+  
+clearScene() {
+  for (const child of [...this.scene.children]) {
+    if (child !== this.camera) {
+      this.scene.remove(child);
     }
-
-    this.tracers = [];
-    this.particles = [];
   }
+
+  this.tracers = [];
+  this.particles = [];
+}
 
   enterLobby() {
     this.mode = 'lobby';
