@@ -209,6 +209,9 @@ class MoayadElBossGame {
   }
 
   startBattle() {
+    if (window.lockGameLandscape) {
+  window.lockGameLandscape();
+}
     this.sound.init();
 
     this.mode = 'battle';
