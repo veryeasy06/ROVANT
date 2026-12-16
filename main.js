@@ -234,6 +234,7 @@ class MoayadElBossGame {
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
+    this.camera.add(this.player.firstPersonRig);
     this.player.position.set(
       0,
       this.world.getTerrainHeight(0, 0),
