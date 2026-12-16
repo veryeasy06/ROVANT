@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { SoundEngine } from './audio.js';
 import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
@@ -25,7 +26,7 @@ class MoayadElBossGame {
     this.quality = 'medium';
     this.sensitivity = 1.0;
 
-    this.mode = 'lobby'; // 'lobby' | 'battle' | 'ended'
+    this.mode = 'lobby';
     this.paused = false;
     this.matchTime = 0;
     this.kills = 0;
@@ -131,7 +132,6 @@ class MoayadElBossGame {
     this.lobbyRig.root.rotation.y = Math.PI + 0.25;
     this.scene.add(this.lobbyRig.root);
 
-    // منصة ملكية مضيئة تحت الشخصية
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(1.5, 1.8, 0.25, 24),
       new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.8, roughness: 0.2 })
@@ -176,7 +176,6 @@ class MoayadElBossGame {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // سحب الكاميرا باللمس على أي مساحة فارغة في الشاشة
     let lookTouchId = null;
     let lastX = 0;
     let lastY = 0;
@@ -206,7 +205,6 @@ class MoayadElBossGame {
       }
     });
 
-    // دعم لوحة المفاتيح والماوس لاختبار المتصفح بسهولة
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
       if (this.mode !== 'battle') return;
@@ -278,7 +276,6 @@ class MoayadElBossGame {
     p.pitch = Math.max(-0.45, p.pitch - spec.recoil * 0.45);
     this.sound.playGunshot(spec.id);
 
-    // وميض فوهة السلاح
     if (p.weaponMesh) {
       const mf = p.weaponMesh.getObjectByName('muzzleFlash');
       if (mf) {
@@ -287,7 +284,6 @@ class MoayadElBossGame {
       }
     }
 
-    // إطلاق الأشعة لكل شظية (Pellet)
     const raycaster = new THREE.Raycaster();
     raycaster.far = spec.range;
 
@@ -299,7 +295,6 @@ class MoayadElBossGame {
       const startPos = p.position.clone().add(new THREE.Vector3(0, 1.45, 0));
       const endPos = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, spec.range);
 
-      // فحص إصابة الأعداء
       let hitBot = null;
       let minHitDist = spec.range;
 
@@ -354,31 +349,36 @@ class MoayadElBossGame {
     }
   }
 
+  // كاميرا أبعد لتحسين الرؤية والتصويب
   updateCamera(dt) {
     const p = this.player;
-    const dist = p.inVehicle ? 7.2 : (p.isAiming ? 2.3 : 4.4);
-    const height = p.inVehicle ? 2.6 : (p.isCrouching ? 1.35 : 1.85);
 
-    const targetFov = p.isAiming ? 44 : (p.isSprinting ? 68 : 62);
-    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 10);
+    const dist = p.inVehicle ? 9 : (p.isAiming ? 5.5 : 7.5);
+    const height = p.inVehicle ? 3.2 : (p.isCrouching ? 2.1 : 2.8);
+
+    const targetFov = p.isAiming ? 55 : (p.isSprinting ? 75 : 72);
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 8);
     this.camera.updateProjectionMatrix();
 
     const offset = new THREE.Vector3(
       Math.sin(p.yaw) * dist,
-      height + Math.sin(p.pitch) * 2.2,
+      height + Math.sin(p.pitch) * 1.5,
       Math.cos(p.yaw) * dist
     );
+
     const camPos = p.position.clone().add(offset);
-    const groundAtCam = this.world.getTerrainHeight(camPos.x, camPos.z) + 0.5;
+    const groundAtCam = this.world.getTerrainHeight(camPos.x, camPos.z) + 0.7;
+
     if (camPos.y < groundAtCam) camPos.y = groundAtCam;
 
-    this.camera.position.lerp(camPos, Math.min(1, dt * 18));
+    this.camera.position.lerp(camPos, Math.min(1, dt * 10));
 
     const lookTarget = p.position.clone().add(new THREE.Vector3(
-      -Math.sin(p.yaw) * 12,
-      height - Math.sin(p.pitch) * 6,
-      -Math.cos(p.yaw) * 12
+      -Math.sin(p.yaw) * 15,
+      height - Math.sin(p.pitch) * 5,
+      -Math.cos(p.yaw) * 15
     ));
+
     this.camera.lookAt(lookTarget);
   }
 
@@ -429,7 +429,6 @@ class MoayadElBossGame {
     if (this.mode === 'battle' && !this.paused) {
       this.matchTime += dt;
 
-      // دمج إدخال لوحة المفاتيح مع عصا التحكم
       const kbInput = { x: this.moveInput.x, y: this.moveInput.y };
       if (this.keys['KeyW'] || this.keys['ArrowUp']) kbInput.y = 1;
       if (this.keys['KeyS'] || this.keys['ArrowDown']) kbInput.y = -1;
@@ -442,7 +441,6 @@ class MoayadElBossGame {
       this.safeZone.update(dt);
       this.lootManager.update(dt);
 
-      // ضرر المنطقة الآمنة على اللاعب
       if (this.safeZone.isOutside(this.player.position)) {
         this.player.takeDamage(this.safeZone.damagePerSec * dt);
       }
@@ -451,7 +449,6 @@ class MoayadElBossGame {
         this.firePlayerWeapon();
       }
 
-      // تحديث الأعداء
       this.enemyManager.update(
         dt,
         this.player,
@@ -465,7 +462,6 @@ class MoayadElBossGame {
         (from, to) => this.spawnTracer(from, to, 0xef4444)
       );
 
-      // تحديث خطوط الطلقات والجزيئات
       for (let i = this.tracers.length - 1; i >= 0; i--) {
         this.tracers[i].life -= dt;
         if (this.tracers[i].life <= 0) {
@@ -473,6 +469,7 @@ class MoayadElBossGame {
           this.tracers.splice(i, 1);
         }
       }
+
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.life -= dt;
