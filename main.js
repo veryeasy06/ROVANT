@@ -1,0 +1,517 @@
+import * as THREE from 'three';
+import { SoundEngine } from './audio.js';
+import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
+import { WEAPON_CATALOG } from './weapons.js';
+import { IslandWorld } from './world.js';
+import { SafeZone } from './safezone.js';
+import { RoyalVehicle } from './vehicles.js';
+import { LootManager } from './inventory.js';
+import { EnemyManager } from './enemies.js';
+import { UIController } from './interface.js';
+
+class MoayadElBossGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 480);
+
+    this.sound = new SoundEngine();
+    this.selectedCharacter = CHARACTERS[0];
+    this.quality = 'medium';
+    this.sensitivity = 1.0;
+
+    this.mode = 'lobby'; // 'lobby' | 'battle' | 'ended'
+    this.paused = false;
+    this.matchTime = 0;
+    this.kills = 0;
+    this.moveInput = { x: 0, y: 0 };
+    this.isFiring = false;
+    this.tracers = [];
+    this.particles = [];
+    this.keys = {};
+
+    this.ui = new UIController({
+      onClickSound: () => this.sound.playClick(),
+      onStartBattle: () => this.startBattle(),
+      onRematch: () => this.startBattle(),
+      onLeaveMatch: () => this.enterLobby(),
+      onPause: (p) => { this.paused = p; },
+      onToggleAudio: () => {
+        const next = !this.sound.enabled;
+        this.sound.setEnabled(next);
+        if (next) this.sound.startBGM(this.mode === 'battle' ? 'battle' : 'lobby');
+        return next;
+      },
+      onSetAudio: (val) => {
+        this.sound.setEnabled(val);
+        if (val) this.sound.startBGM(this.mode === 'battle' ? 'battle' : 'lobby');
+      },
+      onQualityChange: (q) => {
+        this.quality = q;
+        this.renderer.setPixelRatio(q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
+      },
+      onSensitivityChange: (s) => { this.sensitivity = s; },
+      onSelectCharacter: (char) => {
+        this.selectedCharacter = char;
+        if (this.mode === 'lobby') this.buildLobbyShowcase();
+      },
+      onMoveInput: (x, y) => { this.moveInput.x = x; this.moveInput.y = y; },
+      onCameraDelta: (dx, dy) => this.rotateCamera(dx, dy),
+      onFireState: (f) => { this.isFiring = f; },
+      onJump: () => this.player && this.player.jump(),
+      onToggleCrouch: () => { if (this.player) this.player.isCrouching = !this.player.isCrouching; },
+      onToggleSprint: () => { if (this.player) this.player.isSprinting = !this.player.isSprinting; },
+      onToggleAim: () => { if (this.player) this.player.isAiming = !this.player.isAiming; },
+      onReload: () => this.player && this.player.startReload(this.sound),
+      onSwapWeapon: () => this.player && this.player.swapWeapon(),
+      onSelectSlot: (idx) => {
+        if (this.player && this.player.slots[idx]) {
+          this.player.activeSlot = idx;
+          this.player.reloading = false;
+          this.player.equipMesh();
+        }
+      },
+      onUseMedkit: () => this.player && this.lootManager && this.lootManager.useMedkit(this.player, this.sound),
+      onLoot: () => this.collectNearbyLoot(),
+      onToggleVehicle: () => this.toggleVehicle()
+    });
+
+    this.bindGlobalControls();
+    this.simulateBoot();
+  }
+
+  simulateBoot() {
+    const fill = document.getElementById('loading-fill');
+    let p = 0;
+    const iv = setInterval(() => {
+      p += 25;
+      fill.style.width = `${p}%`;
+      if (p >= 100) {
+        clearInterval(iv);
+        document.getElementById('loading-screen').classList.add('hidden');
+        this.enterLobby();
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }, 180);
+  }
+
+  clearScene() {
+    while (this.scene.children.length > 0) {
+      this.scene.remove(this.scene.children[0]);
+    }
+    this.tracers = [];
+    this.particles = [];
+  }
+
+  enterLobby() {
+    this.mode = 'lobby';
+    this.paused = false;
+    this.isFiring = false;
+    document.getElementById('battle-hud').classList.add('hidden');
+    document.getElementById('end-screen').classList.add('hidden');
+    document.getElementById('main-menu').classList.remove('hidden');
+
+    this.clearScene();
+    this.world = new IslandWorld(this.scene, this.quality);
+    this.buildLobbyShowcase();
+    this.sound.startBGM('lobby');
+  }
+
+  buildLobbyShowcase() {
+    if (this.lobbyRig) this.scene.remove(this.lobbyRig.root);
+    this.lobbyRig = buildCharacterRig(this.selectedCharacter, true);
+    const y = this.world.getTerrainHeight(0, 6);
+    this.lobbyRig.root.position.set(0, y, 6);
+    this.lobbyRig.root.rotation.y = Math.PI + 0.25;
+    this.scene.add(this.lobbyRig.root);
+
+    // منصة ملكية مضيئة تحت الشخصية
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.8, 0.25, 24),
+      new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.8, roughness: 0.2 })
+    );
+    ped.position.set(0, y + 0.1, 6);
+    this.scene.add(ped);
+
+    this.camera.position.set(0, y + 1.8, 10.4);
+    this.camera.lookAt(0, y + 1.25, 6);
+  }
+
+  startBattle() {
+    this.sound.init();
+    this.mode = 'battle';
+    this.paused = false;
+    this.matchTime = 0;
+    this.kills = 0;
+    this.isFiring = false;
+
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('end-screen').classList.add('hidden');
+    document.getElementById('battle-hud').classList.remove('hidden');
+    document.getElementById('kill-feed').innerHTML = '';
+
+    this.clearScene();
+    this.world = new IslandWorld(this.scene, this.quality);
+    this.safeZone = new SafeZone(this.scene);
+    this.player = new PlayerController(this.scene, this.selectedCharacter);
+    this.player.position.set(0, this.world.getTerrainHeight(0, 0), 0);
+
+    this.vehicle = new RoyalVehicle(this.scene, this.world, 12, 16);
+    this.lootManager = new LootManager(this.scene, this.world);
+    this.enemyManager = new EnemyManager(this.scene, this.world);
+
+    this.sound.startBGM('battle');
+  }
+
+  bindGlobalControls() {
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // سحب الكاميرا باللمس على أي مساحة فارغة في الشاشة
+    let lookTouchId = null;
+    let lastX = 0;
+    let lastY = 0;
+
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (this.mode !== 'battle') return;
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lastX = t.clientX;
+      lastY = t.clientY;
+    }, { passive: true });
+
+    this.canvas.addEventListener('touchmove', (e) => {
+      if (this.mode !== 'battle') return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          this.rotateCamera(t.clientX - lastX, t.clientY - lastY);
+          lastX = t.clientX;
+          lastY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    this.canvas.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    });
+
+    // دعم لوحة المفاتيح والماوس لاختبار المتصفح بسهولة
+    window.addEventListener('keydown', (e) => {
+      this.keys[e.code] = true;
+      if (this.mode !== 'battle') return;
+      if (e.code === 'Space') this.player.jump();
+      if (e.code === 'KeyR') this.player.startReload(this.sound);
+      if (e.code === 'KeyQ') this.player.swapWeapon();
+      if (e.code === 'KeyF') this.collectNearbyLoot();
+      if (e.code === 'KeyE') this.toggleVehicle();
+      if (e.code === 'KeyH') this.lootManager.useMedkit(this.player, this.sound);
+      if (e.code === 'KeyC') this.player.isCrouching = !this.player.isCrouching;
+    });
+    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (this.mode === 'battle' && e.button === 0) {
+        this.isFiring = true;
+        if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
+          try { this.canvas.requestPointerLock(); } catch (_) {}
+        }
+      }
+    });
+    window.addEventListener('mouseup', () => { this.isFiring = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (this.mode === 'battle' && document.pointerLockElement === this.canvas) {
+        this.rotateCamera(e.movementX, e.movementY);
+      }
+    });
+  }
+
+  rotateCamera(dx, dy) {
+    if (!this.player) return;
+    const factor = 0.0045 * this.sensitivity;
+    this.player.yaw -= dx * factor;
+    this.player.pitch = THREE.MathUtils.clamp(this.player.pitch + dy * factor, -0.45, 0.72);
+  }
+
+  collectNearbyLoot() {
+    if (!this.player || !this.lootManager) return;
+    const crate = this.lootManager.getNearestCrate(this.player.position);
+    if (crate) {
+      this.lootManager.collectCrate(crate, this.player, this.sound);
+      this.spawnBurst(crate.position, 0xf5b942);
+    }
+  }
+
+  toggleVehicle() {
+    if (!this.player || !this.vehicle) return;
+    if (this.player.inVehicle) {
+      this.vehicle.exit(this.player);
+    } else if (this.player.position.distanceTo(this.vehicle.position) < 4.2) {
+      this.vehicle.enter(this.player, this.sound);
+    }
+  }
+
+  firePlayerWeapon() {
+    const p = this.player;
+    const st = p.currentWeaponState;
+    const spec = p.currentWeaponSpec;
+    if (!st || !spec || p.reloading || p.fireCooldown > 0 || p.inVehicle) return;
+
+    if (st.ammo <= 0) {
+      p.startReload(this.sound);
+      return;
+    }
+
+    st.ammo--;
+    p.fireCooldown = spec.fireRate;
+    p.recoilOffset = spec.recoil;
+    p.pitch = Math.max(-0.45, p.pitch - spec.recoil * 0.45);
+    this.sound.playGunshot(spec.id);
+
+    // وميض فوهة السلاح
+    if (p.weaponMesh) {
+      const mf = p.weaponMesh.getObjectByName('muzzleFlash');
+      if (mf) {
+        mf.material.opacity = 1;
+        setTimeout(() => { mf.material.opacity = 0; }, 55);
+      }
+    }
+
+    // إطلاق الأشعة لكل شظية (Pellet)
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = spec.range;
+
+    for (let i = 0; i < spec.pellets; i++) {
+      const spreadX = (Math.random() - 0.5) * spec.spread * (p.isAiming ? 0.35 : 1);
+      const spreadY = (Math.random() - 0.5) * spec.spread * (p.isAiming ? 0.35 : 1);
+      raycaster.setFromCamera(new THREE.Vector2(spreadX, spreadY), this.camera);
+
+      const startPos = p.position.clone().add(new THREE.Vector3(0, 1.45, 0));
+      const endPos = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, spec.range);
+
+      // فحص إصابة الأعداء
+      let hitBot = null;
+      let minHitDist = spec.range;
+
+      for (const bot of this.enemyManager.bots) {
+        if (!bot.alive) continue;
+        const botCenter = bot.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+        const distToRay = raycaster.ray.distanceToPoint(botCenter);
+        const distToBot = startPos.distanceTo(botCenter);
+        if (distToRay < 0.78 && distToBot < minHitDist) {
+          if (!this.world.checkRayBlocked(startPos, botCenter)) {
+            minHitDist = distToBot;
+            hitBot = bot;
+            endPos.copy(botCenter);
+          }
+        }
+      }
+
+      this.spawnTracer(startPos, endPos, 0xffe07d);
+
+      if (hitBot) {
+        this.sound.playHit();
+        this.ui.showHitMarker();
+        this.spawnBurst(endPos, 0xe62e3d);
+        this.enemyManager.damageBot(hitBot, spec.damage, this.selectedCharacter.name, (killer, victim) => {
+          this.kills++;
+          this.ui.pushKillFeed(killer, victim);
+        });
+      }
+    }
+  }
+
+  spawnTracer(from, to, color = 0xffb703) {
+    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+    this.tracers.push({ line, life: 0.08 });
+  }
+
+  spawnBurst(pos, color) {
+    const geo = new THREE.SphereGeometry(0.12, 6, 6);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 5, (Math.random() - 0.5) * 6),
+        life: 0.35
+      });
+    }
+  }
+
+  updateCamera(dt) {
+    const p = this.player;
+    const dist = p.inVehicle ? 7.2 : (p.isAiming ? 2.3 : 4.4);
+    const height = p.inVehicle ? 2.6 : (p.isCrouching ? 1.35 : 1.85);
+
+    const targetFov = p.isAiming ? 44 : (p.isSprinting ? 68 : 62);
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 10);
+    this.camera.updateProjectionMatrix();
+
+    const offset = new THREE.Vector3(
+      Math.sin(p.yaw) * dist,
+      height + Math.sin(p.pitch) * 2.2,
+      Math.cos(p.yaw) * dist
+    );
+    const camPos = p.position.clone().add(offset);
+    const groundAtCam = this.world.getTerrainHeight(camPos.x, camPos.z) + 0.5;
+    if (camPos.y < groundAtCam) camPos.y = groundAtCam;
+
+    this.camera.position.lerp(camPos, Math.min(1, dt * 18));
+
+    const lookTarget = p.position.clone().add(new THREE.Vector3(
+      -Math.sin(p.yaw) * 12,
+      height - Math.sin(p.pitch) * 6,
+      -Math.cos(p.yaw) * 12
+    ));
+    this.camera.lookAt(lookTarget);
+  }
+
+  endMatch(won) {
+    if (this.mode === 'ended') return;
+    this.mode = 'ended';
+    this.isFiring = false;
+    if (document.pointerLockElement) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+
+    document.getElementById('battle-hud').classList.add('hidden');
+    const endScreen = document.getElementById('end-screen');
+    endScreen.classList.remove('hidden');
+
+    if (won) {
+      this.sound.playVictory();
+      document.getElementById('end-crown').textContent = '👑';
+      document.getElementById('end-title').textContent = 'الملك مؤيد! 👑';
+      document.getElementById('end-subtitle').textContent = 'أنت آخر الناجين!';
+    } else {
+      this.sound.playDefeat();
+      document.getElementById('end-crown').textContent = '💀';
+      document.getElementById('end-title').textContent = 'انتهت المعركة!';
+      document.getElementById('end-subtitle').textContent = 'حاول مجدداً لتصبح الملك.';
+    }
+
+    const mins = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
+    document.getElementById('end-kills').textContent = this.kills;
+    document.getElementById('end-time').textContent = `${mins}:${secs}`;
+    document.getElementById('end-weapons').textContent = Array.from(this.player.usedWeapons).join('، ');
+  }
+
+  loop(now) {
+    requestAnimationFrame((t) => this.loop(t));
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+
+    if (this.mode === 'lobby') {
+      if (this.lobbyRig) {
+        this.lobbyRig.root.rotation.y += dt * 0.45;
+      }
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.mode === 'battle' && !this.paused) {
+      this.matchTime += dt;
+
+      // دمج إدخال لوحة المفاتيح مع عصا التحكم
+      const kbInput = { x: this.moveInput.x, y: this.moveInput.y };
+      if (this.keys['KeyW'] || this.keys['ArrowUp']) kbInput.y = 1;
+      if (this.keys['KeyS'] || this.keys['ArrowDown']) kbInput.y = -1;
+      if (this.keys['KeyA'] || this.keys['ArrowLeft']) kbInput.x = -1;
+      if (this.keys['KeyD'] || this.keys['ArrowRight']) kbInput.x = 1;
+      if (this.keys['ShiftLeft']) this.player.isSprinting = true;
+
+      this.player.update(dt, kbInput, this.world, this.sound);
+      this.vehicle.update(dt, kbInput);
+      this.safeZone.update(dt);
+      this.lootManager.update(dt);
+
+      // ضرر المنطقة الآمنة على اللاعب
+      if (this.safeZone.isOutside(this.player.position)) {
+        this.player.takeDamage(this.safeZone.damagePerSec * dt);
+      }
+
+      if (this.isFiring) {
+        this.firePlayerWeapon();
+      }
+
+      // تحديث الأعداء
+      this.enemyManager.update(
+        dt,
+        this.player,
+        this.safeZone,
+        this.lootManager,
+        (dmg) => {
+          this.player.takeDamage(dmg);
+          this.ui.flashDamage();
+        },
+        (killer, victim) => this.ui.pushKillFeed(killer, victim),
+        (from, to) => this.spawnTracer(from, to, 0xef4444)
+      );
+
+      // تحديث خطوط الطلقات والجزيئات
+      for (let i = this.tracers.length - 1; i >= 0; i--) {
+        this.tracers[i].life -= dt;
+        if (this.tracers[i].life <= 0) {
+          this.scene.remove(this.tracers[i].line);
+          this.tracers.splice(i, 1);
+        }
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        if (pt.life <= 0) {
+          this.scene.remove(pt.mesh);
+          this.particles.splice(i, 1);
+        }
+      }
+
+      this.updateCamera(dt);
+
+      const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
+      const aliveCount = aliveBots + (this.player.alive ? 1 : 0);
+
+      this.ui.updateHUD({
+        player: this.player,
+        aliveCount,
+        kills: this.kills,
+        matchTime: this.matchTime,
+        safeZone: this.safeZone,
+        lootManager: this.lootManager,
+        nearCrate: this.lootManager.getNearestCrate(this.player.position),
+        nearVehicle: this.player.position.distanceTo(this.vehicle.position) < 4.2,
+        bots: this.enemyManager.bots,
+        vehicle: this.vehicle
+      });
+
+      if (!this.player.alive) {
+        this.endMatch(false);
+      } else if (aliveBots === 0) {
+        this.endMatch(true);
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new MoayadElBossGame();
+});

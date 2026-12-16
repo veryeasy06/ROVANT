@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>مؤيد البوس 👑 | معركة البقاء الملكية</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- مؤثرات بصرية للدم والمنطقة والوميض -->
+  <div id="damage-vignette" class="fx-overlay"></div>
+  <div id="zone-vignette" class="fx-overlay"></div>
+  <div id="flash-overlay" class="fx-overlay"></div>
+
+  <!-- شاشة التحميل -->
+  <div id="loading-screen" class="screen active">
+    <div class="crown-emblem">👑</div>
+    <h1 class="brand-title">مؤيد البوس</h1>
+    <p class="subtitle">تجهيز جزيرة المعركة والعتاد الملكي...</p>
+    <div class="progress-bar"><div id="loading-fill" class="progress-fill"></div></div>
+  </div>
+
+  <!-- الشاشة الرئيسية (اللوبي) -->
+  <div id="main-menu" class="screen">
+    <header class="lobby-header">
+      <div class="logo-box">
+        <span class="crown-icon">👑</span>
+        <div>
+          <h1 class="game-logo">مؤيد البوس</h1>
+          <span class="edition-tag">النسخة الملكية الاحترافية</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-audio-toggle" class="icon-btn" title="الصوت">🔊</button>
+        <button id="btn-how-to" class="nav-pill">طريقة اللعب</button>
+        <button id="btn-settings" class="nav-pill">الإعدادات</button>
+      </div>
+    </header>
+
+    <div class="lobby-center-info">
+      <div id="selected-char-badge" class="char-badge">
+        <span id="lobby-char-name">مؤيد</span>
+        <small id="lobby-char-desc">الزعيم الملكي المتوازن</small>
+      </div>
+    </div>
+
+    <footer class="lobby-footer">
+      <div class="side-menu-btns">
+        <button id="btn-characters" class="royal-btn secondary">
+          <span>👤</span> اختيار الشخصية
+        </button>
+        <button id="btn-armory" class="royal-btn secondary">
+          <span>🔫</span> مستودع الأسلحة
+        </button>
+      </div>
+      <button id="btn-start-battle" class="royal-btn primary pulse-glow">
+        <span>⚔️</span> ابدأ المعركة
+      </button>
+    </footer>
+  </div>
+
+  <!-- نافذة اختيار الشخصية -->
+  <div id="modal-characters" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>👤 اختيار الشخصية</h2>
+        <button class="close-modal" data-close="modal-characters">✕</button>
+      </div>
+      <div id="characters-grid" class="cards-grid"></div>
+    </div>
+  </div>
+
+  <!-- نافذة مستودع الأسلحة -->
+  <div id="modal-armory" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🔫 مستودع الأسلحة</h2>
+        <button class="close-modal" data-close="modal-armory">✕</button>
+      </div>
+      <p class="modal-hint">استعرض ترسانة الجزيرة ومواصفات كل سلاح قبل النزول للمعركة.</p>
+      <div id="armory-grid" class="cards-grid"></div>
+    </div>
+  </div>
+
+  <!-- نافذة الإعدادات -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ الإعدادات</h2>
+        <button class="close-modal" data-close="modal-settings">✕</button>
+      </div>
+      <div class="settings-list">
+        <div class="setting-item">
+          <label>جودة الرسوميات (أداء الهاتف)</label>
+          <select id="setting-quality">
+            <option value="low">منخفضة (أعلى سلاسة)</option>
+            <option value="medium" selected>متوسطة (متوازنة)</option>
+            <option value="high">عالية (ظلال وتفاصيل)</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <label>حساسية الكاميرا: <span id="sens-val">1.0</span></label>
+          <input type="range" id="setting-sensitivity" min="0.4" max="2.2" step="0.1" value="1.0" />
+        </div>
+        <div class="setting-item">
+          <label>المؤثرات الصوتية والموسيقى</label>
+          <select id="setting-sound">
+            <option value="on" selected>مفعّلة</option>
+            <option value="off">صامتة</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة طريقة اللعب -->
+  <div id="modal-howto" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📜 طريقة اللعب</h2>
+        <button class="close-modal" data-close="modal-howto">✕</button>
+      </div>
+      <ul class="howto-list">
+        <li><strong>الهدف:</strong> كن آخر الناجين من بين 10 مقاتلين على الجزيرة.</li>
+        <li><strong>الحركة والكاميرا:</strong> استخدم عصا التحكم يسار الشاشة للتحرك، واسحب في أي مكان على الشاشة لتدوير الكاميرا والتصويب. (يدعم أيضاً لوحة المفاتيح WASD والماوس).</li>
+        <li><strong>الغنائم والصناديق:</strong> اقترب من الصناديق المضيئة واضغط زر <em>جمع الغنائم</em> للحصول على أسلحة أقوى ودروع وعلاج.</li>
+        <li><strong>المنطقة الآمنة:</strong> راقب الخريطة المصغرة؛ ابقَ داخل الدائرة الزرقاء لتجنب الضرر التدريجي.</li>
+        <li><strong>المركبة:</strong> ابحث عن السيارة الملكية السوداء والذهبية واقترب منها لقيادتها بسرعة.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- واجهة المعركة (HUD) -->
+  <div id="battle-hud" class="hidden">
+    <!-- الشريط العلوي -->
+    <div class="hud-top">
+      <div class="minimap-wrapper">
+        <canvas id="minimap-canvas" width="130" height="130"></canvas>
+        <div id="zone-timer-badge" class="zone-badge">المنطقة: 01:00</div>
+      </div>
+
+      <div class="match-stats-bar">
+        <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">10</strong></div>
+        <div class="stat-pill gold"><span class="label">الإقصاءات</span><strong id="hud-kills">0</strong></div>
+        <div class="stat-pill"><span class="label">الوقت</span><strong id="hud-timer">00:00</strong></div>
+        <button id="btn-pause-match" class="hud-mini-btn">⏸️</button>
+      </div>
+    </div>
+
+    <!-- رسائل التنبيه وإشعارات الإقصاء -->
+    <div id="zone-warning" class="center-banner hidden">⚠️ المنطقة الآمنة تتقلص! تحرك نحو الدائرة الزرقاء</div>
+    <div id="kill-feed" class="kill-feed"></div>
+    <div id="damage-direction" class="damage-indicator hidden">▲</div>
+
+    <!-- مؤشر التصويب -->
+    <div id="crosshair" class="crosshair">
+      <div class="ch-dot"></div>
+      <div id="hit-marker" class="hit-marker">✕</div>
+    </div>
+
+    <!-- أشرطة الصحة والدرع والحقيبة -->
+    <div class="hud-status-bottom">
+      <div class="bars-container">
+        <div class="bar-row">
+          <span class="bar-icon">🛡️</span>
+          <div class="bar-track"><div id="hud-shield-bar" class="bar-fill shield" style="width: 50%"></div></div>
+          <span id="hud-shield-text" class="bar-num">50</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-icon">❤️</span>
+          <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp" style="width: 100%"></div></div>
+          <span id="hud-hp-text" class="bar-num">100</span>
+        </div>
+      </div>
+
+      <!-- خانات الأسلحة والحقيبة -->
+      <div class="weapons-dock">
+        <button id="slot-weapon-1" class="weapon-slot active">
+          <span class="slot-num">1</span>
+          <strong id="slot-1-name">مسدس</strong>
+          <small id="slot-1-ammo">12 / 60</small>
+        </button>
+        <button id="slot-weapon-2" class="weapon-slot">
+          <span class="slot-num">2</span>
+          <strong id="slot-2-name">فارغ</strong>
+          <small id="slot-2-ammo">--</small>
+        </button>
+        <button id="btn-medkit" class="consumable-btn" title="استخدام حقيبة إسعاف">
+          💊 <span id="hud-medkits">1</span>
+        </button>
+        <button id="btn-bag" class="consumable-btn" title="الحقيبة">
+          🎒
+        </button>
+      </div>
+    </div>
+
+    <!-- نافذة الحقيبة السريعة -->
+    <div id="bag-panel" class="bag-panel hidden">
+      <div class="bag-header">
+        <strong>🎒 حقيبة العتاد</strong>
+        <button id="btn-close-bag">✕</button>
+      </div>
+      <div id="bag-items-list" class="bag-items"></div>
+    </div>
+
+    <!-- أزرار التحكم باللمس للهواتف -->
+    <div id="touch-controls">
+      <!-- عصا التحكم اليسرى -->
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-stick" class="joystick-stick"></div>
+        </div>
+      </div>
+
+      <!-- أزرار الإجراءات اليمنى -->
+      <div class="action-buttons">
+        <button id="btn-fire" class="touch-btn fire-btn">🔥</button>
+        <button id="btn-aim" class="touch-btn sub-btn pos-aim">🎯</button>
+        <button id="btn-jump" class="touch-btn sub-btn pos-jump">⬆️</button>
+        <button id="btn-crouch" class="touch-btn sub-btn pos-crouch">🧎</button>
+        <button id="btn-sprint" class="touch-btn sub-btn pos-sprint">⚡</button>
+        <button id="btn-reload" class="touch-btn sub-btn pos-reload">🔄</button>
+        <button id="btn-swap" class="touch-btn sub-btn pos-swap">⇄</button>
+      </div>
+
+      <!-- أزرار تفاعلية (غنائم / سيارة) -->
+      <div class="context-actions">
+        <button id="btn-loot" class="context-btn hidden">📦 جمع الغنائم</button>
+        <button id="btn-vehicle" class="context-btn gold hidden">🏎️ ركوب السيارة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- قائمة الإيقاف المؤقت -->
+  <div id="pause-menu" class="modal hidden">
+    <div class="modal-card center-card">
+      <h2>⏸️ إيقاف مؤقت</h2>
+      <div class="stack-btns">
+        <button id="btn-resume" class="royal-btn primary">متابعة المعركة</button>
+        <button id="btn-leave-match" class="royal-btn danger">مغادرة اللعبة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- شاشة النهاية (الفوز / الخسارة) -->
+  <div id="end-screen" class="screen hidden">
+    <div class="end-card">
+      <div id="end-crown" class="end-crown">👑</div>
+      <h1 id="end-title" class="end-title">الملك مؤيد! 👑</h1>
+      <p id="end-subtitle" class="end-subtitle">أنت آخر الناجين!</p>
+      <div class="end-stats">
+        <div class="end-stat-box">
+          <span>الإقصاءات</span>
+          <strong id="end-kills">0</strong>
+        </div>
+        <div class="end-stat-box">
+          <span>مدة المباراة</span>
+          <strong id="end-time">00:00</strong>
+        </div>
+        <div class="end-stat-box">
+          <span>الأسلحة المستخدمة</span>
+          <strong id="end-weapons">مسدس</strong>
+        </div>
+      </div>
+      <div class="stack-btns">
+        <button id="btn-rematch" class="royal-btn primary">🔄 إعادة المباراة</button>
+        <button id="btn-end-home" class="royal-btn secondary">مغادرة اللعبة</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
