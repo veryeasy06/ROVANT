@@ -15,10 +15,7 @@ export class EnemyManager {
     this.scene = scene;
     this.world = world;
     this.bots = [];
-
-    // حماية اللاعب من هجمات البوتات لأول 8 ثوانٍ
     this.playerProtectionRemaining = 8;
-
     this.spawnBots(9);
   }
 
@@ -33,7 +30,6 @@ export class EnemyManager {
       const wMesh = createWeaponMesh(weaponId);
       rig.weaponMount.add(wMesh);
 
-      // توزيع البوتات على دائرة بعيدة عن نقطة نزول اللاعب
       const angle = (i / count) * Math.PI * 2 + 0.35;
       const dist = 118 + (i % 3) * 12;
 
@@ -119,19 +115,15 @@ export class EnemyManager {
   }
 
   update(dt, player, safeZone, lootManager, onPlayerHit, onKillFeed, spawnTracer) {
-    // انتهاء الحماية تدريجياً بعد بداية المباراة
-    if (this.playerProtectionRemaining > 0) {
-      this.playerProtectionRemaining = Math.max(
-        0,
-        this.playerProtectionRemaining - dt
-      );
-    }
+    this.playerProtectionRemaining = Math.max(
+      0,
+      this.playerProtectionRemaining - dt
+    );
 
     const playerProtected = this.playerProtectionRemaining > 0;
 
     for (let i = 0; i < this.bots.length; i++) {
       const bot = this.bots[i];
-
       if (!bot.alive) continue;
 
       bot.aiTimer -= dt;
@@ -165,7 +157,7 @@ export class EnemyManager {
 
       let closestDist = bot.behavior === 'hunter' ? 85 : 62;
 
-      // لا يستطيع البوت استهداف اللاعب خلال فترة الحماية
+      // حماية كاملة من استهداف اللاعب خلال أول 8 ثوانٍ.
       if (!playerProtected && player.alive) {
         const dPlayer = bot.position.distanceTo(player.position);
 
@@ -176,7 +168,7 @@ export class EnemyManager {
         }
       }
 
-      // البوتات تستطيع قتال بعضها حتى أثناء حماية اللاعب
+      // البوتات تستطيع قتال بعضها دائماً.
       for (let j = 0; j < this.bots.length; j++) {
         if (i === j || !this.bots[j].alive) continue;
 
@@ -218,9 +210,7 @@ export class EnemyManager {
           bot.behavior === 'aggressive' ||
           bot.behavior === 'hunter'
         ) {
-          if (dist > 14) {
-            moveDir.copy(toTarget);
-          }
+          if (dist > 14) moveDir.copy(toTarget);
 
         } else if (
           bot.behavior === 'defensive' ||
@@ -267,7 +257,6 @@ export class EnemyManager {
               const dmg = spec.damage * 0.55;
 
               if (targetType === 'player') {
-                // حماية إضافية تمنع الضرر أثناء الثواني الثماني
                 if (!playerProtected && player.alive && onPlayerHit) {
                   onPlayerHit(dmg, bot.position);
                 }
