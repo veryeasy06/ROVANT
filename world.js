@@ -6,8 +6,7 @@ export class IslandWorld {
     this.scene = scene;
     this.quality = quality;
     this.colliders = [];
-    this.islandRadius = 210;
-
+    this.islandRadius = 1050;
     this.dummy = new THREE.Object3D();
 
     this.setupLighting();
@@ -19,980 +18,753 @@ export class IslandWorld {
     this.buildGroundDetails();
   }
 
-  // ==========================================
-  // LIGHTING AND ATMOSPHERE
-  // ==========================================
-
   setupLighting() {
-    this.scene.background = new THREE.Color(0x91c5e8);
-    this.scene.fog = new THREE.Fog(0x91c5e8, 210, 560);
+    this.scene.background = new THREE.Color(0x87b9d6);
+    this.scene.fog = new THREE.Fog(0x9bbfd1, 350, 2300);
 
-    const hemiLight = new THREE.HemisphereLight(
-      0xdff3ff,
-      0x596344,
-      1.65
-    );
+    const hemi = new THREE.HemisphereLight(0xd9edff, 0x596044, 2.0);
+    this.scene.add(hemi);
 
-    this.scene.add(hemiLight);
+    const sun = new THREE.DirectionalLight(0xffedcf, 2.4);
+    sun.position.set(420, 650, 300);
+    sun.castShadow = this.quality !== 'low';
 
-    const dirLight = new THREE.DirectionalLight(0xffe5bd, 2.6);
+    if (sun.castShadow) {
+      sun.shadow.mapSize.set(
+        this.quality === 'high' ? 4096 : 2048,
+        this.quality === 'high' ? 4096 : 2048
+      );
 
-    dirLight.position.set(110, 180, 85);
-
-    if (this.quality !== 'low') {
-      dirLight.castShadow = true;
-
-      const shadowSize = this.quality === 'high' ? 2048 : 1024;
-
-      dirLight.shadow.mapSize.set(shadowSize, shadowSize);
-      dirLight.shadow.camera.near = 20;
-      dirLight.shadow.camera.far = 360;
-
-      const d = 160;
-
-      dirLight.shadow.camera.left = -d;
-      dirLight.shadow.camera.right = d;
-      dirLight.shadow.camera.top = d;
-      dirLight.shadow.camera.bottom = -d;
-
-      dirLight.shadow.bias = -0.0002;
-      dirLight.shadow.normalBias = 0.025;
-      dirLight.shadow.radius = this.quality === 'high' ? 4 : 2;
-
-      dirLight.shadow.camera.updateProjectionMatrix();
+      sun.shadow.camera.left = -500;
+      sun.shadow.camera.right = 500;
+      sun.shadow.camera.top = 500;
+      sun.shadow.camera.bottom = -500;
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 1400;
+      sun.shadow.bias = -0.0003;
     }
 
-    this.scene.add(dirLight);
+    this.scene.add(sun);
 
-    const fillLight = new THREE.DirectionalLight(0xa8d8ff, 0.45);
-    fillLight.position.set(-100, 55, -80);
-    this.scene.add(fillLight);
+    const fill = new THREE.DirectionalLight(0x8bbcff, 0.65);
+    fill.position.set(-350, 180, -250);
+    this.scene.add(fill);
   }
 
-  // ==========================================
-  // TERRAIN HEIGHT
-  // Keep this unchanged for gameplay compatibility
-  // ==========================================
+  smooth(a, b, x) {
+    const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  gauss(x, z, cx, cz, sx, sz, height) {
+    const dx = (x - cx) / sx;
+    const dz = (z - cz) / sz;
+    return height * Math.exp(-(dx * dx + dz * dz));
+  }
 
   getTerrainHeight(x, z) {
-    const dist = Math.hypot(x, z);
+    const distance = Math.sqrt(x * x + z * z);
 
-    if (dist > this.islandRadius) return -2.5;
+    if (distance >= this.islandRadius) return -3;
 
-    const mountainDist = Math.hypot(x + 95, z + 95);
+    const edge = this.smooth(
+      this.islandRadius - 115,
+      this.islandRadius - 5,
+      distance
+    );
+
     let h = 0;
 
-    if (mountainDist < 75) {
-      h += Math.cos(
-        (mountainDist / 75) * (Math.PI / 2)
-      ) * 14;
-    }
+    // تموجات طبيعية واسعة
+    h += Math.sin(x * 0.006) * 7;
+    h += Math.cos(z * 0.007) * 6;
+    h += Math.sin((x + z) * 0.012) * 3.5;
+    h += Math.cos((x - z) * 0.017) * 2.2;
 
-    if (Math.abs(x) > 8 && Math.abs(z) > 8) {
-      h += Math.sin(x * 0.04) *
-        Math.cos(z * 0.04) * 1.1;
-    }
+    // تلال متنوعة
+    h += this.gauss(x, z, 350, 220, 230, 190, 28);
+    h += this.gauss(x, z, -350, 300, 210, 250, 24);
+    h += this.gauss(x, z, 420, -390, 230, 220, 32);
+    h += this.gauss(x, z, -420, -350, 240, 210, 26);
+    h += this.gauss(x, z, 20, 550, 250, 180, 20);
+    h += this.gauss(x, z, -40, -570, 260, 190, 24);
 
-    if (dist > this.islandRadius - 25) {
-      h -= (
-        (dist - (this.islandRadius - 25)) / 25
-      ) * 2.5;
-    }
+    // سلسلة جبال شمالية
+    h += this.gauss(x, z, -450, -780, 170, 220, 115);
+    h += this.gauss(x, z, -200, -850, 150, 190, 145);
+    h += this.gauss(x, z, 80, -790, 180, 210, 105);
+    h += this.gauss(x, z, 350, -750, 170, 220, 125);
 
-    return Math.max(-2.2, h);
+    // سلسلة جبال شرقية
+    h += this.gauss(x, z, 760, -350, 190, 170, 125);
+    h += this.gauss(x, z, 820, -70, 170, 190, 150);
+    h += this.gauss(x, z, 760, 250, 190, 190, 115);
+    h += this.gauss(x, z, 700, 520, 180, 190, 95);
+
+    // جبال غربية
+    h += this.gauss(x, z, -780, -300, 180, 210, 120);
+    h += this.gauss(x, z, -820, 20, 160, 180, 155);
+    h += this.gauss(x, z, -760, 350, 200, 200, 110);
+
+    // جبال جنوبية
+    h += this.gauss(x, z, -350, 800, 180, 180, 120);
+    h += this.gauss(x, z, -40, 850, 170, 190, 150);
+    h += this.gauss(x, z, 280, 800, 180, 180, 115);
+    h += this.gauss(x, z, 550, 700, 180, 170, 90);
+
+    // خطوط جبلية متموجة لإعطاء شكل سلاسل متصلة
+    const northRidge = Math.exp(-Math.pow((z + 820 + Math.sin(x * 0.006) * 65) / 125, 2));
+    const westRidge = Math.exp(-Math.pow((x + 820 + Math.sin(z * 0.006) * 55) / 125, 2));
+    const eastRidge = Math.exp(-Math.pow((x - 820 + Math.sin(z * 0.007) * 55) / 125, 2));
+
+    h += northRidge * 42;
+    h += westRidge * 38;
+    h += eastRidge * 40;
+
+    // وديان منخفضة
+    h -= this.gauss(x, z, 0, -550, 260, 150, 20);
+    h -= this.gauss(x, z, 520, 20, 180, 260, 17);
+    h -= this.gauss(x, z, -500, 500, 230, 180, 18);
+
+    // إبقاء المنطقة المركزية مناسبة للقتال والمدينة
+    h *= 1 - this.smooth(0, 190, distance) * 0.18;
+
+    // انخفاض تدريجي نحو الشاطئ
+    h = THREE.MathUtils.lerp(h, -2.5, edge);
+
+    return Math.max(-2.5, h);
   }
 
-  // ==========================================
-  // TERRAIN AND WATER
-  // ==========================================
-
   buildTerrainAndWater() {
-    const waterGeo = new THREE.PlaneGeometry(1200, 1200, 1, 1);
-
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x087ca8,
-      roughness: 0.22,
+    const waterGeo = new THREE.PlaneGeometry(3200, 3200);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x287fa4,
+      roughness: 0.28,
       metalness: 0.12,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.18
+      transparent: true,
+      opacity: 0.94
     });
 
     const water = new THREE.Mesh(waterGeo, waterMat);
-
     water.rotation.x = -Math.PI / 2;
-    water.position.y = -1.2;
+    water.position.y = -3.4;
     water.receiveShadow = true;
-
     this.scene.add(water);
 
-    // Subtle darker ocean ring
-    const oceanRing = new THREE.Mesh(
-      new THREE.RingGeometry(212, 255, 100),
-      new THREE.MeshStandardMaterial({
-        color: 0x075477,
-        roughness: 0.35,
-        metalness: 0.15,
-        side: THREE.DoubleSide
-      })
+    const segments =
+      this.quality === 'low' ? 180 :
+      this.quality === 'high' ? 420 : 280;
+
+    const terrainGeo = new THREE.PlaneGeometry(
+      2100,
+      2100,
+      segments,
+      segments
     );
 
-    oceanRing.rotation.x = -Math.PI / 2;
-    oceanRing.position.y = -1.15;
-    this.scene.add(oceanRing);
+    terrainGeo.rotateX(-Math.PI / 2);
 
-    const segs = this.quality === 'low' ? 64 :
-      this.quality === 'high' ? 180 : 120;
-
-    const geo = new THREE.PlaneGeometry(
-      440,
-      440,
-      segs,
-      segs
-    );
-
-    geo.rotateX(-Math.PI / 2);
-
-    const pos = geo.attributes.position;
+    const positions = terrainGeo.attributes.position;
     const colors = [];
 
-    const grassColor = new THREE.Color(0x638b43);
-    const darkGrass = new THREE.Color(0x354f2c);
-    const lightGrass = new THREE.Color(0x85a957);
-    const sandColor = new THREE.Color(0xc9b080);
-    const rockColor = new THREE.Color(0x858176);
-    const mountainColor = new THREE.Color(0x55534e);
+    const grass = new THREE.Color(0x648b42);
+    const lightGrass = new THREE.Color(0x83a653);
+    const sand = new THREE.Color(0xd5c18b);
+    const rock = new THREE.Color(0x777b78);
+    const snow = new THREE.Color(0xc6d0d2);
 
-    const finalColor = new THREE.Color();
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i);
+      const z = positions.getZ(i);
+      const h = this.getTerrainHeight(x, z);
 
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
+      positions.setY(i, h);
 
-      const y = this.getTerrainHeight(x, z);
-      pos.setY(i, y);
+      const distance = Math.sqrt(x * x + z * z);
+      const color = new THREE.Color();
 
-      const dist = Math.hypot(x, z);
-
-      const noise =
-        Math.sin(x * 0.17 + z * 0.09) *
-        Math.cos(z * 0.13 - x * 0.07);
-
-      const detail =
-        Math.sin(x * 0.42) *
-        Math.cos(z * 0.37);
-
-      if (dist > this.islandRadius - 25) {
-        finalColor.copy(sandColor);
-        finalColor.multiplyScalar(0.94 + (noise + 1) * 0.06);
-      } else if (y > 9) {
-        finalColor.copy(mountainColor);
-        finalColor.multiplyScalar(0.9 + (noise + 1) * 0.1);
-      } else if (y > 5) {
-        finalColor.copy(rockColor);
-        finalColor.multiplyScalar(0.9 + (detail + 1) * 0.1);
+      if (distance > this.islandRadius - 95) {
+        color.copy(sand);
+      } else if (h > 100) {
+        color.copy(snow);
+        color.lerp(rock, this.smooth(100, 180, h) * 0.65);
+      } else if (h > 48) {
+        color.copy(rock);
+        color.lerp(lightGrass, 0.22);
       } else {
-        const variation = (noise + 1) * 0.5;
-
-        finalColor.copy(darkGrass).lerp(
-          grassColor,
-          0.25 + variation * 0.55
-        );
-
-        if (detail > 0.55) {
-          finalColor.lerp(lightGrass, 0.18);
-        }
-
-        finalColor.multiplyScalar(0.93 + variation * 0.12);
+        color.copy(grass);
+        const variation = Math.sin(x * 0.035) * Math.cos(z * 0.035);
+        color.lerp(lightGrass, THREE.MathUtils.clamp(variation * 0.2 + 0.2, 0, 0.4));
       }
 
-      colors.push(
-        finalColor.r,
-        finalColor.g,
-        finalColor.b
-      );
+      colors.push(color.r, color.g, color.b);
     }
 
-    geo.setAttribute(
+    terrainGeo.setAttribute(
       'color',
       new THREE.Float32BufferAttribute(colors, 3)
     );
 
-    geo.computeVertexNormals();
+    terrainGeo.computeVertexNormals();
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 1,
-      metalness: 0
+      roughness: 0.94,
+      metalness: 0,
+      flatShading: false
     });
 
-    const terrain = new THREE.Mesh(geo, terrainMat);
-
+    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.receiveShadow = true;
     terrain.castShadow = false;
-
     this.scene.add(terrain);
+
+    const shoreGeo = new THREE.RingGeometry(
+      this.islandRadius - 8,
+      this.islandRadius + 75,
+      160
+    );
+
+    const shoreMat = new THREE.MeshStandardMaterial({
+      color: 0xd1bd88,
+      roughness: 1,
+      side: THREE.DoubleSide
+    });
+
+    const shore = new THREE.Mesh(shoreGeo, shoreMat);
+    shore.rotation.x = -Math.PI / 2;
+    shore.position.y = -2.65;
+    this.scene.add(shore);
   }
 
-  // ==========================================
-  // ROADS AND BRIDGES
-  // ==========================================
-
-  buildRoadsAndBridges() {
-    const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x292e34,
-      roughness: 0.95
-    });
-
-    const roadEdgeMat = new THREE.MeshStandardMaterial({
-      color: 0x777b7d,
-      roughness: 0.9
-    });
-
-    const stripeMat = new THREE.MeshBasicMaterial({
-      color: 0xf5c65d
-    });
-
-    const roadNS = new THREE.Mesh(
-      new THREE.PlaneGeometry(11, 360),
-      roadMat
-    );
-
-    roadNS.rotation.x = -Math.PI / 2;
-    roadNS.position.y = 0.06;
-    this.scene.add(roadNS);
-
-    const roadEW = new THREE.Mesh(
-      new THREE.PlaneGeometry(360, 11),
-      roadMat
-    );
-
-    roadEW.rotation.x = -Math.PI / 2;
-    roadEW.position.y = 0.07;
-    this.scene.add(roadEW);
-
-    // Road edge lines
-    for (const side of [-1, 1]) {
-      const edgeNS = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.22, 360),
-        roadEdgeMat
-      );
-
-      edgeNS.rotation.x = -Math.PI / 2;
-      edgeNS.position.set(side * 5.35, 0.075, 0);
-      this.scene.add(edgeNS);
-
-      const edgeEW = new THREE.Mesh(
-        new THREE.PlaneGeometry(360, 0.22),
-        roadEdgeMat
-      );
-
-      edgeEW.rotation.x = -Math.PI / 2;
-      edgeEW.position.set(0, 0.08, side * 5.35);
-      this.scene.add(edgeEW);
-    }
-
-    for (let i = -160; i <= 160; i += 16) {
-      const s1 = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.4, 5),
-        stripeMat
-      );
-
-      s1.rotation.x = -Math.PI / 2;
-      s1.position.set(0, 0.09, i);
-      this.scene.add(s1);
-
-      const s2 = new THREE.Mesh(
-        new THREE.PlaneGeometry(5, 0.4),
-        stripeMat
-      );
-
-      s2.rotation.x = -Math.PI / 2;
-      s2.position.set(i, 0.1, 0);
-      this.scene.add(s2);
-    }
-
-    const bridge = new THREE.Mesh(
-      new THREE.BoxGeometry(13, 0.8, 22),
+  addRoad(x, z, width, length, rotation = 0) {
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.12, length),
       new THREE.MeshStandardMaterial({
-        color: 0x62666b,
-        roughness: 0.85
+        color: 0x34383a,
+        roughness: 0.95
       })
     );
 
-    bridge.position.set(0, 0.45, 115);
-    bridge.castShadow = true;
-    bridge.receiveShadow = true;
-    this.scene.add(bridge);
+    road.position.set(x, this.getTerrainHeight(x, z) + 0.08, z);
+    road.rotation.y = rotation;
+    road.receiveShadow = true;
+    this.scene.add(road);
 
-    // Bridge side barriers
-    const barrierMat = new THREE.MeshStandardMaterial({
-      color: 0x9ba2a7,
-      metalness: 0.55,
-      roughness: 0.5
-    });
+    return road;
+  }
+
+  buildRoadsAndBridges() {
+    // شبكة طرق رئيسية حول المنطقة المركزية
+    this.addRoad(0, 0, 14, 760, 0);
+    this.addRoad(0, 0, 14, 760, Math.PI / 2);
+
+    this.addRoad(0, -330, 10, 380, 0);
+    this.addRoad(0, 330, 10, 380, 0);
+    this.addRoad(-330, 0, 10, 380, Math.PI / 2);
+    this.addRoad(330, 0, 10, 380, Math.PI / 2);
+
+    // وصلات باتجاه المناطق البعيدة
+    this.addRoad(0, -590, 9, 330, 0);
+    this.addRoad(0, 590, 9, 330, 0);
+    this.addRoad(-590, 0, 9, 330, Math.PI / 2);
+    this.addRoad(590, 0, 9, 330, Math.PI / 2);
+
+    // خطوط منتصف الطرق
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xe7c76b });
+
+    for (let i = -35; i <= 35; i++) {
+      for (const axis of ['x', 'z']) {
+        const dash = new THREE.Mesh(
+          new THREE.BoxGeometry(
+            axis === 'x' ? 0.35 : 3.2,
+            0.035,
+            axis === 'x' ? 3.2 : 0.35
+          ),
+          dashMat
+        );
+
+        if (axis === 'x') {
+          dash.position.set(i * 10, 0.17, 0);
+        } else {
+          dash.position.set(0, 0.17, i * 10);
+        }
+
+        this.scene.add(dash);
+      }
+    }
+
+    // جسر رئيسي
+    const bridge = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 1.2, 75),
+      new THREE.MeshStandardMaterial({
+        color: 0x686b6b,
+        roughness: 0.82
+      })
+    );
+
+    bridge.position.set(0, 1.2, 400);
+    this.scene.add(bridge);
 
     for (const side of [-1, 1]) {
       const barrier = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.8, 22),
-        barrierMat
+        new THREE.BoxGeometry(0.7, 2.1, 75),
+        new THREE.MeshStandardMaterial({ color: 0x45494b })
       );
 
-      barrier.position.set(side * 6.2, 1.15, 115);
-      barrier.castShadow = true;
+      barrier.position.set(side * 9, 2.1, 400);
       this.scene.add(barrier);
     }
   }
 
-  // ==========================================
-  // OBSTACLES AND COLLIDERS
-  // ==========================================
-
-  addBoxObstacle(x, z, w, h, d, color, yOffset = 0) {
-    const baseY = this.getTerrainHeight(x, z) + yOffset;
+  addBoxObstacle(x, z, width, depth, height, color = 0x777777, options = {}) {
+    const y = this.getTerrainHeight(x, z);
 
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
+      new THREE.BoxGeometry(width, height, depth),
       new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.72,
-        metalness: 0.04
+        roughness: 0.85,
+        metalness: 0.05
       })
     );
 
-    mesh.position.set(x, baseY + h / 2, z);
+    mesh.position.set(x, y + height / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
 
-    if (this.quality !== 'low') {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
+    if (options.rotation) mesh.rotation.y = options.rotation;
 
     this.scene.add(mesh);
 
-    this.colliders.push({
-      minX: x - w / 2,
-      maxX: x + w / 2,
-      minZ: z - d / 2,
-      maxZ: z + d / 2,
-      height: baseY + h
-    });
+    if (options.collide !== false) {
+      this.colliders.push({
+        minX: x - width / 2,
+        maxX: x + width / 2,
+        minZ: z - depth / 2,
+        maxZ: z + depth / 2,
+        height
+      });
+    }
 
     return mesh;
   }
 
-  // ==========================================
-  // BUILDING VISUAL DETAILS
-  // ==========================================
+  addBuildingDetails(x, z, width, depth, height) {
+    const y = this.getTerrainHeight(x, z);
 
-  addBuildingDetails(x, z, w, h, d, color, windows = true) {
-    const baseY = this.getTerrainHeight(x, z);
-
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xb5b6b2,
-      roughness: 0.65
-    });
-
-    const roofMat = new THREE.MeshStandardMaterial({
-      color: 0x252a30,
-      roughness: 0.82
-    });
-
-    const darkWindowMat = new THREE.MeshStandardMaterial({
-      color: 0x142b3a,
-      roughness: 0.22,
-      metalness: 0.35,
-      emissive: 0x102333,
-      emissiveIntensity: 0.22
-    });
-
-    // Roof edge
     const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.5, 0.25, d + 0.5),
-      roofMat
+      new THREE.BoxGeometry(width + 1, 0.7, depth + 1),
+      new THREE.MeshStandardMaterial({ color: 0x34383c })
     );
 
-    roof.position.set(x, baseY + h + 0.12, z);
-    roof.castShadow = this.quality !== 'low';
+    roof.position.set(x, y + height + 0.25, z);
+    roof.castShadow = true;
     this.scene.add(roof);
 
-    // Front facade windows
-    if (windows && h > 5) {
-      const floors = Math.max(1, Math.floor(h / 4));
-      const columns = Math.max(1, Math.floor(w / 4));
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0x9bd9e8,
+      emissive: 0x234653,
+      metalness: 0.45,
+      roughness: 0.25
+    });
 
-      const windowW = Math.min(1.8, w / (columns + 1));
-      const windowH = 1.45;
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 2; i++) {
+        const windowMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 1.8, 0.12),
+          windowMat
+        );
 
-      for (let floor = 0; floor < floors; floor++) {
-        for (let col = 0; col < columns; col++) {
-          const wx = x - w / 2 + (col + 1) * (w / (columns + 1));
-          const wy = baseY + 2 + floor * 3.5;
+        windowMesh.position.set(
+          x + side * (width / 2 + 0.07),
+          y + height * 0.58,
+          z + (i - 0.5) * depth * 0.38
+        );
 
-          const windowMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(windowW, windowH, 0.08),
-            darkWindowMat
-          );
-
-          windowMesh.position.set(
-            wx,
-            wy,
-            z + d / 2 + 0.055
-          );
-
-          this.scene.add(windowMesh);
-
-          const frame = new THREE.Mesh(
-            new THREE.BoxGeometry(windowW + 0.16, windowH + 0.16, 0.07),
-            trimMat
-          );
-
-          frame.position.set(
-            wx,
-            wy,
-            z + d / 2 + 0.015
-          );
-
-          this.scene.add(frame);
-
-          // Re-add glass slightly forward so it remains visible
-          windowMesh.position.z = z + d / 2 + 0.11;
-        }
+        windowMesh.rotation.y = Math.PI / 2;
+        this.scene.add(windowMesh);
       }
     }
 
-    // Entrance panel
     const door = new THREE.Mesh(
-      new THREE.BoxGeometry(
-        Math.min(1.7, w * 0.22),
-        Math.min(2.6, h * 0.55),
-        0.12
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0x352a22,
-        roughness: 0.9
-      })
+      new THREE.BoxGeometry(1.7, 2.8, 0.15),
+      new THREE.MeshStandardMaterial({ color: 0x493b2d })
     );
 
-    door.position.set(
-      x,
-      baseY + Math.min(1.3, h * 0.25),
-      z + d / 2 + 0.1
-    );
-
+    door.position.set(x, y + 1.4, z + depth / 2 + 0.08);
     this.scene.add(door);
   }
 
-  // ==========================================
-  // ZONES
-  // ==========================================
-
   buildZones() {
-    const cityBuildings = [
-      [24, -24, 14, 14, 14, 0x334155],
-      [48, -22, 16, 20, 14, 0x1e293b],
-      [26, -52, 15, 12, 15, 0x475569],
-      [54, -55, 18, 16, 16, 0x27272a],
-      [-26, -24, 14, 15, 14, 0x3f3f46]
+    // المدينة الرئيسية
+    const city = [
+      [35, 35, 24, 20, 18],
+      [75, 35, 22, 20, 16],
+      [115, 35, 26, 22, 20],
+      [35, 80, 22, 24, 15],
+      [80, 85, 28, 22, 22],
+      [130, 85, 24, 22, 17],
+      [-35, 35, 22, 20, 17],
+      [-75, 35, 24, 22, 19],
+      [-115, 35, 22, 20, 15],
+      [-40, 85, 24, 20, 18],
+      [-90, 90, 25, 22, 20]
     ];
 
-    cityBuildings.forEach(b => {
-      this.addBoxObstacle(...b);
-      this.addBuildingDetails(
-        b[0], b[1], b[2], b[3], b[4], b[5], true
+    for (const [x, z, w, d, h] of city) {
+      const building = this.addBoxObstacle(
+        x, z, w, d, h,
+        0x777b80
       );
-    });
 
-    const containerColors = [
-      0xb91c1c,
-      0x1d4ed8,
-      0xd97706,
-      0x047857
-    ];
+      this.addBuildingDetails(x, z, w, d, h);
+    }
 
-    for (let i = 0; i < 8; i++) {
-      const cx = 115 + (i % 2) * 16;
-      const cz = -35 + Math.floor(i / 2) * 18;
+    // منطقة المستودعات والحاويات
+    const containerColors = [0x9b453c, 0x315b75, 0x777b45, 0x9a7840];
+
+    for (let i = 0; i < 16; i++) {
+      const x = 300 + (i % 4) * 18;
+      const z = -80 + Math.floor(i / 4) * 20;
 
       this.addBoxObstacle(
-        cx,
-        cz,
-        11,
-        4.5,
-        5,
+        x, z, 15, 7, 6,
         containerColors[i % containerColors.length]
       );
     }
 
-    this.addBoxObstacle(178, 10, 18, 8, 46, 0x1f2937, -1);
-
-    this.addBoxObstacle(75, 70, 26, 11, 18, 0x52525b);
-    this.addBoxObstacle(110, 82, 22, 9, 20, 0x3f3f46);
-
-    const villageHouses = [
-      [-55, 55, 9, 5.5, 8, 0x92400e],
-      [-76, 62, 8, 5, 9, 0x78350f],
-      [-62, 84, 10, 6, 8, 0xa16207],
-      [-88, 85, 8, 5, 8, 0x854d0e]
+    // مستوطنات صغيرة
+    const settlements = [
+      { x: -390, z: 330 },
+      { x: 420, z: 350 },
+      { x: -390, z: -350 },
+      { x: 380, z: -370 }
     ];
 
-    villageHouses.forEach(h => {
-      this.addBoxObstacle(...h);
-      this.addBuildingDetails(
-        h[0], h[1], h[2], h[3], h[4], h[5], false
-      );
-    });
+    for (const area of settlements) {
+      for (let i = 0; i < 7; i++) {
+        const x = area.x + (i % 3) * 24 - 24;
+        const z = area.z + Math.floor(i / 3) * 25 - 25;
+        const w = 13 + (i % 2) * 3;
+        const d = 12 + (i % 3);
+        const h = 7 + (i % 3) * 2;
 
-    this.addBoxObstacle(-95, -95, 10, 7, 10, 0x713f12);
-
-    for (let i = 0; i < 24; i++) {
-      const angle = (i / 24) * Math.PI * 2;
-      const rad = 35 + (i % 4) * 28;
-
-      const px = Math.cos(angle) * rad;
-      const pz = Math.sin(angle) * rad;
-
-      if (Math.abs(px) < 10 || Math.abs(pz) < 10) continue;
-
-      if (i % 3 === 0) {
         this.addBoxObstacle(
-          px, pz, 4.2, 1.3, 1.1, 0x9ca3af
+          x, z, w, d, h,
+          i % 2 ? 0xb5a080 : 0x92775d
         );
-      } else if (i % 3 === 1) {
-        this.addBoxObstacle(
-          px, pz, 2.2, 2.0, 2.2, 0xb45309
-        );
-      } else {
-        this.addBoxObstacle(
-          px, pz, 2.4, 1.6, 4.6, 0x374151
-        );
+
+        this.addBuildingDetails(x, z, w, d, h);
       }
     }
 
-    // Street lights
-    const poleMat = new THREE.MeshStandardMaterial({
-      color: 0x71717a,
-      metalness: 0.7,
-      roughness: 0.4
-    });
+    // أبراج مراقبة بعيدة
+    const towers = [
+      [-570, -400],
+      [570, -420],
+      [-580, 420],
+      [580, 430]
+    ];
 
-    const bulbMat = new THREE.MeshStandardMaterial({
-      color: 0xffdf80,
-      emissive: 0xffb52e,
-      emissiveIntensity: 1.1
-    });
-
-    for (let z = -140; z <= 140; z += 35) {
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.22, 8, 8),
-        poleMat
+    for (const [x, z] of towers) {
+      this.addBoxObstacle(x, z, 9, 9, 30, 0x777b80);
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(6, 7, 3, 8),
+        new THREE.MeshStandardMaterial({ color: 0x393d40 })
       );
 
-      pole.position.set(7.5, 4, z);
+      top.position.set(x, this.getTerrainHeight(x, z) + 31.5, z);
+      this.scene.add(top);
+    }
 
-      const arm = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 0.12, 0.12),
-        poleMat
+    // صخور كبيرة وعوائق طبيعية قرب المناطق الجبلية
+    for (let i = 0; i < 35; i++) {
+      const angle = i * 2.399;
+      const radius = 470 + (i % 5) * 65;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+
+      const h = this.getTerrainHeight(x, z);
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(5 + (i % 4) * 2, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x777b78,
+          roughness: 1
+        })
       );
 
-      arm.position.set(7, 7.8, z);
-
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 10, 10),
-        bulbMat
-      );
-
-      bulb.position.set(6.5, 7.7, z);
-
-      if (this.quality !== 'low') {
-        pole.castShadow = true;
-        arm.castShadow = true;
-      }
-
-      this.scene.add(pole, arm, bulb);
+      rock.position.set(x, h + 3, z);
+      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
+      rock.scale.y = 0.7 + (i % 3) * 0.25;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.scene.add(rock);
     }
   }
 
-  // ==========================================
-  // TREES
-  // ==========================================
+  isNearRoad(x, z) {
+    return (
+      Math.abs(x) < 12 ||
+      Math.abs(z) < 12 ||
+      (Math.abs(x) < 8 && Math.abs(z) < 760) ||
+      (Math.abs(z) < 8 && Math.abs(x) < 760)
+    );
+  }
+
+  isNearBuildings(x, z) {
+    // إبقاء المنطقة المحيطة بالمدينة والمستوطنات خالية من الأشجار
+    const areas = [
+      [80, 60, 190],
+      [-390, 330, 95],
+      [420, 350, 95],
+      [-390, -350, 95],
+      [380, -370, 95],
+      [320, -40, 100]
+    ];
+
+    return areas.some(([cx, cz, radius]) =>
+      Math.hypot(x - cx, z - cz) < radius
+    );
+  }
 
   buildFoliageInstanced() {
-    const treeCount = this.quality === 'low' ? 55 :
-      this.quality === 'high' ? 180 : 120;
+    const count =
+      this.quality === 'low' ? 900 :
+      this.quality === 'high' ? 3200 : 1900;
 
-    const trunkGeo = new THREE.CylinderGeometry(
-      0.3, 0.48, 4.5, 7
-    );
-
-    // Rounded foliage instead of simple cones
-    const leavesGeo = new THREE.IcosahedronGeometry(2.5, 1);
+    const trunkGeo = new THREE.CylinderGeometry(0.45, 0.7, 5, 6);
+    const leafGeo = new THREE.ConeGeometry(3.2, 8, 7);
 
     const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x65452b,
+      color: 0x63452c,
       roughness: 1
     });
 
-    const leavesMat = new THREE.MeshStandardMaterial({
-      color: 0x286b38,
-      roughness: 0.95
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: 0x376b36,
+      roughness: 1
     });
 
-    const upperLeavesMat = new THREE.MeshStandardMaterial({
-      color: 0x438b46,
-      roughness: 0.95
-    });
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
 
-    const trunks = new THREE.InstancedMesh(
-      trunkGeo, trunkMat, treeCount
-    );
-
-    const lowerLeaves = new THREE.InstancedMesh(
-      leavesGeo, leavesMat, treeCount
-    );
-
-    const middleLeaves = new THREE.InstancedMesh(
-      leavesGeo, leavesMat, treeCount
-    );
-
-    const upperLeaves = new THREE.InstancedMesh(
-      leavesGeo, upperLeavesMat, treeCount
-    );
-
-    const dummy = new THREE.Object3D();
-    let idx = 0;
-
-    for (let i = 0; i < treeCount * 3 && idx < treeCount; i++) {
-      const x = (
-        Math.sin(i * 19.3) * 0.5 +
-        Math.cos(i * 7.1) * 0.5
-      ) * 175;
-
-      const z = (
-        Math.cos(i * 13.7) * 0.5 +
-        Math.sin(i * 11.3) * 0.5
-      ) * 175;
-
-      if (Math.abs(x) < 12 || Math.abs(z) < 12) continue;
-      if (Math.hypot(x, z) > this.islandRadius - 25) continue;
-
-      const y = this.getTerrainHeight(x, z);
-      const scale = 0.85 + (i % 5) * 0.15;
-
-      dummy.position.set(x, y + 2.25 * scale, z);
-      dummy.rotation.set(0, i * 0.7, 0);
-      dummy.scale.setScalar(scale);
-      dummy.updateMatrix();
-
-      trunks.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(x, y + 5.0 * scale, z);
-      dummy.rotation.set(0, i * 0.9, 0);
-      dummy.scale.set(
-        1.15 * scale,
-        0.95 * scale,
-        1.05 * scale
-      );
-      dummy.updateMatrix();
-
-      lowerLeaves.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(
-        x + Math.sin(i) * 0.45,
-        y + 6.7 * scale,
-        z + Math.cos(i) * 0.35
-      );
-
-      dummy.scale.setScalar(0.78 * scale);
-      dummy.updateMatrix();
-
-      middleLeaves.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(
-        x - Math.sin(i * 0.6) * 0.3,
-        y + 8.1 * scale,
-        z - Math.cos(i * 0.6) * 0.3
-      );
-
-      dummy.scale.setScalar(0.58 * scale);
-      dummy.updateMatrix();
-
-      upperLeaves.setMatrixAt(idx, dummy.matrix);
-
-      idx++;
-    }
-
-    trunks.count = idx;
-    lowerLeaves.count = idx;
-    middleLeaves.count = idx;
-    upperLeaves.count = idx;
-
-    trunks.instanceMatrix.needsUpdate = true;
-    lowerLeaves.instanceMatrix.needsUpdate = true;
-    middleLeaves.instanceMatrix.needsUpdate = true;
-    upperLeaves.instanceMatrix.needsUpdate = true;
-
-    if (this.quality !== 'low') {
-      trunks.castShadow = true;
-      lowerLeaves.castShadow = true;
-      middleLeaves.castShadow = true;
-      upperLeaves.castShadow = true;
-    }
-
+    trunks.castShadow = this.quality !== 'low';
+    leaves.castShadow = this.quality !== 'low';
     trunks.receiveShadow = true;
+    leaves.receiveShadow = true;
 
-    this.scene.add(
-      trunks,
-      lowerLeaves,
-      middleLeaves,
-      upperLeaves
-    );
-  }
+    let placed = 0;
+    let attempts = 0;
 
-  // ==========================================
-  // ROCKS
-  // ==========================================
+    while (placed < count && attempts < count * 5) {
+      attempts++;
 
-  buildNaturalDetails() {
-    const rockCount = this.quality === 'low' ? 35 :
-      this.quality === 'high' ? 95 : 65;
-
-    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
-
-    const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x77766f,
-      roughness: 1,
-      flatShading: true
-    });
-
-    const rocks = new THREE.InstancedMesh(
-      rockGeo,
-      rockMat,
-      rockCount
-    );
-
-    const dummy = new THREE.Object3D();
-    const rockColors = [
-      new THREE.Color(0x77766f),
-      new THREE.Color(0x89867d),
-      new THREE.Color(0x625f59),
-      new THREE.Color(0x9b9487)
-    ];
-
-    let idx = 0;
-
-    for (let i = 0; i < rockCount * 4 && idx < rockCount; i++) {
-      const angle = i * 2.399;
-      const radius = 25 + ((i * 37) % 165);
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 180 + Math.random() * 780;
 
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
-      if (Math.hypot(x, z) > this.islandRadius - 30) continue;
-      if (Math.abs(x) < 12 || Math.abs(z) < 12) continue;
-
-      // Keep the main city area clear
-      if (x > 12 && x < 68 && z < -10 && z > -65) continue;
-
-      // Keep the container area clear
-      if (x > 105 && x < 150 && z > -45 && z < 45) continue;
-
-      const scaleX = 0.7 + (i % 4) * 0.28;
-      const scaleY = 0.5 + (i % 3) * 0.22;
-      const scaleZ = 0.7 + (i % 5) * 0.2;
+      if (Math.hypot(x, z) > this.islandRadius - 100) continue;
+      if (this.isNearRoad(x, z)) continue;
+      if (this.isNearBuildings(x, z)) continue;
 
       const y = this.getTerrainHeight(x, z);
 
-      dummy.position.set(
-        x,
-        y + scaleY * 0.55,
-        z
-      );
+      if (y > 105) continue;
 
-      dummy.rotation.set(
-        i * 0.31,
-        i * 0.73,
-        i * 0.19
-      );
+      const scale = 0.75 + Math.random() * 0.9;
+      const rotation = Math.random() * Math.PI * 2;
 
-      dummy.scale.set(scaleX, scaleY, scaleZ);
-      dummy.updateMatrix();
+      this.dummy.position.set(x, y + 2.5 * scale, z);
+      this.dummy.rotation.set(0, rotation, 0);
+      this.dummy.scale.set(scale, scale, scale);
+      this.dummy.updateMatrix();
+      trunks.setMatrixAt(placed, this.dummy.matrix);
 
-      rocks.setMatrixAt(idx, dummy.matrix);
-      rocks.setColorAt(idx, rockColors[i % rockColors.length]);
+      this.dummy.position.set(x, y + 7 * scale, z);
+      this.dummy.rotation.set(0, rotation, 0);
+      this.dummy.scale.set(scale, scale, scale);
+      this.dummy.updateMatrix();
+      leaves.setMatrixAt(placed, this.dummy.matrix);
 
-      idx++;
+      placed++;
     }
 
-    rocks.count = idx;
-    rocks.instanceMatrix.needsUpdate = true;
+    trunks.count = placed;
+    leaves.count = placed;
 
-    if (rocks.instanceColor) {
-      rocks.instanceColor.needsUpdate = true;
-    }
-
-    if (this.quality !== 'low') {
-      rocks.castShadow = true;
-    }
-
-    rocks.receiveShadow = true;
-
-    this.scene.add(rocks);
+    this.scene.add(trunks);
+    this.scene.add(leaves);
   }
 
-  // ==========================================
-  // SMALL GROUND VEGETATION
-  // ==========================================
+  buildNaturalDetails() {
+    const count =
+      this.quality === 'low' ? 280 :
+      this.quality === 'high' ? 850 : 520;
 
-  buildGroundDetails() {
-    const grassCount = this.quality === 'low' ? 180 :
-      this.quality === 'high' ? 650 : 380;
-
-    const grassGeo = new THREE.ConeGeometry(0.16, 0.75, 4);
-
-    const grassMat = new THREE.MeshStandardMaterial({
-      color: 0x638e3e,
+    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: 0x777c7b,
       roughness: 1
     });
 
-    const grass = new THREE.InstancedMesh(
-      grassGeo,
-      grassMat,
-      grassCount
-    );
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, count);
+    rocks.castShadow = this.quality !== 'low';
+    rocks.receiveShadow = true;
 
-    const dummy = new THREE.Object3D();
-    let idx = 0;
+    let placed = 0;
+    let attempts = 0;
 
-    for (let i = 0; i < grassCount * 4 && idx < grassCount; i++) {
-      const x = Math.sin(i * 12.9898) * 155;
-      const z = Math.cos(i * 7.233) * 155;
+    while (placed < count && attempts < count * 5) {
+      attempts++;
 
-      if (Math.hypot(x, z) > this.islandRadius - 32) continue;
-      if (Math.abs(x) < 13 || Math.abs(z) < 13) continue;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 130 + Math.random() * 830;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
 
-      // Avoid the central city and container yard
-      if (x > 10 && x < 70 && z < -8 && z > -68) continue;
-      if (x > 105 && x < 150 && z > -45 && z < 45) continue;
+      if (radius > this.islandRadius - 90) continue;
+      if (this.isNearRoad(x, z)) continue;
+
+      const y = this.getTerrainHeight(x, z);
+      const scale = 1 + Math.random() * 5;
+
+      this.dummy.position.set(x, y + scale * 0.35, z);
+      this.dummy.rotation.set(
+        Math.random() * 0.6,
+        Math.random() * Math.PI,
+        Math.random() * 0.6
+      );
+      this.dummy.scale.set(
+        scale * (0.8 + Math.random() * 0.6),
+        scale * 0.6,
+        scale * (0.8 + Math.random() * 0.6)
+      );
+
+      this.dummy.updateMatrix();
+      rocks.setMatrixAt(placed, this.dummy.matrix);
+      placed++;
+    }
+
+    rocks.count = placed;
+    this.scene.add(rocks);
+  }
+
+  buildGroundDetails() {
+    const count =
+      this.quality === 'low' ? 700 :
+      this.quality === 'high' ? 2200 : 1300;
+
+    const grassGeo = new THREE.ConeGeometry(0.18, 0.9, 3);
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: 0x9aaa56,
+      roughness: 1
+    });
+
+    const grass = new THREE.InstancedMesh(grassGeo, grassMat, count);
+    grass.castShadow = false;
+
+    let placed = 0;
+    let attempts = 0;
+
+    while (placed < count && attempts < count * 5) {
+      attempts++;
+
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 30 + Math.random() * 950;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+
+      if (radius > this.islandRadius - 100) continue;
+      if (this.isNearRoad(x, z)) continue;
+      if (this.isNearBuildings(x, z)) continue;
 
       const y = this.getTerrainHeight(x, z);
 
-      if (y > 7) continue;
+      if (y > 110) continue;
 
-      const scale = 0.55 + (i % 5) * 0.15;
+      this.dummy.position.set(x, y + 0.35, z);
+      this.dummy.rotation.set(0, Math.random() * Math.PI, 0);
+      this.dummy.scale.setScalar(0.5 + Math.random() * 1.4);
+      this.dummy.updateMatrix();
 
-      dummy.position.set(
-        x,
-        y + 0.3 * scale,
-        z
-      );
-
-      dummy.rotation.set(
-        0,
-        i * 1.7,
-        (i % 3 - 1) * 0.12
-      );
-
-      dummy.scale.set(
-        scale,
-        scale,
-        scale
-      );
-
-      dummy.updateMatrix();
-      grass.setMatrixAt(idx, dummy.matrix);
-
-      idx++;
+      grass.setMatrixAt(placed, this.dummy.matrix);
+      placed++;
     }
 
-    grass.count = idx;
-    grass.instanceMatrix.needsUpdate = true;
-
+    grass.count = placed;
     this.scene.add(grass);
   }
 
-  // ==========================================
-  // COLLISION RESOLUTION
-  // ==========================================
-
   resolveCollisions(pos, radius = 0.5) {
-    const dist = Math.hypot(pos.x, pos.z);
+    const distance = Math.sqrt(pos.x * pos.x + pos.z * pos.z);
+    const maxRadius = this.islandRadius - 8 - radius;
 
-    if (dist > this.islandRadius - 6) {
-      const ratio = (this.islandRadius - 6) / dist;
-
-      pos.x *= ratio;
-      pos.z *= ratio;
+    if (distance > maxRadius) {
+      const factor = maxRadius / distance;
+      pos.x *= factor;
+      pos.z *= factor;
     }
 
-    for (let i = 0; i < this.colliders.length; i++) {
-      const c = this.colliders[i];
+    for (const c of this.colliders) {
+      const closestX = THREE.MathUtils.clamp(pos.x, c.minX, c.maxX);
+      const closestZ = THREE.MathUtils.clamp(pos.z, c.minZ, c.maxZ);
 
-      if (pos.y > c.height - 0.3) continue;
+      const dx = pos.x - closestX;
+      const dz = pos.z - closestZ;
+      const distSq = dx * dx + dz * dz;
 
-      if (
-        pos.x + radius > c.minX &&
-        pos.x - radius < c.maxX &&
-        pos.z + radius > c.minZ &&
-        pos.z - radius < c.maxZ
-      ) {
-        const penLeft = pos.x + radius - c.minX;
-        const penRight = c.maxX - (pos.x - radius);
-        const penTop = pos.z + radius - c.minZ;
-        const penBottom = c.maxZ - (pos.z - radius);
+      if (distSq < radius * radius) {
+        const dist = Math.sqrt(distSq);
 
-        const minPen = Math.min(
-          penLeft,
-          penRight,
-          penTop,
-          penBottom
-        );
-
-        if (minPen === penLeft) {
-          pos.x = c.minX - radius;
-        } else if (minPen === penRight) {
-          pos.x = c.maxX + radius;
-        } else if (minPen === penTop) {
-          pos.z = c.minZ - radius;
+        if (dist > 0.0001) {
+          const push = radius - dist;
+          pos.x += (dx / dist) * push;
+          pos.z += (dz / dist) * push;
         } else {
-          pos.z = c.maxZ + radius;
+          const left = Math.abs(pos.x - c.minX);
+          const right = Math.abs(c.maxX - pos.x);
+          const top = Math.abs(pos.z - c.minZ);
+          const bottom = Math.abs(c.maxZ - pos.z);
+          const min = Math.min(left, right, top, bottom);
+
+          if (min === left) pos.x = c.minX - radius;
+          else if (min === right) pos.x = c.maxX + radius;
+          else if (min === top) pos.z = c.minZ - radius;
+          else pos.z = c.maxZ + radius;
         }
       }
     }
+
+    return pos;
   }
 
-  // ==========================================
-  // RAY BLOCKING
-  // ==========================================
-
   checkRayBlocked(origin, target) {
-    const dir = new THREE.Vector3().subVectors(
-      target,
-      origin
-    );
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dz = target.z - origin.z;
 
-    const len = dir.length();
+    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const steps = Math.max(2, Math.ceil(distance / 4));
 
-    if (len < 0.1) return false;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const x = origin.x + dx * t;
+      const y = origin.y + dy * t;
+      const z = origin.z + dz * t;
 
-    dir.normalize();
-
-    const step = 2.0;
-
-    for (let d = 1.5; d < len; d += step) {
-      const px = origin.x + dir.x * d;
-      const py = origin.y + dir.y * d;
-      const pz = origin.z + dir.z * d;
-
-      for (let i = 0; i < this.colliders.length; i++) {
-        const c = this.colliders[i];
-
+      for (const c of this.colliders) {
         if (
-          py < c.height &&
-          px > c.minX &&
-          px < c.maxX &&
-          pz > c.minZ &&
-          pz < c.maxZ
+          x >= c.minX &&
+          x <= c.maxX &&
+          z >= c.minZ &&
+          z <= c.maxZ
         ) {
-          return true;
+          const ground = this.getTerrainHeight(x, z);
+
+          if (y <= ground + c.height) return true;
         }
       }
     }
