@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 import { SoundEngine } from './audio.js';
 import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
@@ -10,7 +9,7 @@ import { LootManager } from './inventory.js';
 import { EnemyManager } from './enemies.js';
 import { UIController } from './interface.js';
 
-class MoayadElBossGame {
+class ROVANTGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
 
@@ -656,7 +655,7 @@ class MoayadElBossGame {
     if (won) {
       this.sound.playVictory();
       document.getElementById('end-crown').textContent = '👑';
-      document.getElementById('end-title').textContent = 'الملك مؤيد! 👑';
+      document.getElementById('end-title').textContent = 'أنت المنتصر! 👑';
       document.getElementById('end-subtitle').textContent = 'أنت آخر الناجين!';
     } else {
       this.sound.playDefeat();
@@ -782,5 +781,5 @@ class MoayadElBossGame {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  new MoayadElBossGame();
+  new ROVANTGame();
 });
