@@ -22,16 +22,17 @@ export class IslandWorld {
     this.scene.background = new THREE.Color(0x87b9d6);
     this.scene.fog = new THREE.Fog(0x9bbfd1, 350, 2300);
 
-    const hemi = new THREE.HemisphereLight(0xd9edff, 0x596044, 2.0);
-    this.scene.add(hemi);
+    this.scene.add(
+      new THREE.HemisphereLight(0xd9edff, 0x596044, 2.0)
+    );
 
     const sun = new THREE.DirectionalLight(0xffedcf, 2.4);
     sun.position.set(420, 650, 300);
     sun.castShadow = this.quality !== 'low';
 
     if (sun.castShadow) {
-      const shadowSize = this.quality === 'high' ? 4096 : 2048;
-      sun.shadow.mapSize.set(shadowSize, shadowSize);
+      const size = this.quality === 'high' ? 4096 : 2048;
+      sun.shadow.mapSize.set(size, size);
       sun.shadow.camera.left = -500;
       sun.shadow.camera.right = 500;
       sun.shadow.camera.top = 500;
@@ -61,7 +62,6 @@ export class IslandWorld {
 
   getTerrainHeight(x, z) {
     const distance = Math.sqrt(x * x + z * z);
-
     if (distance >= this.islandRadius) return -3;
 
     const edge = this.smooth(
@@ -103,21 +103,19 @@ export class IslandWorld {
     h += this.gauss(x, z, 280, 800, 180, 180, 115);
     h += this.gauss(x, z, 550, 700, 180, 170, 90);
 
-    const northRidge = Math.exp(
+    const north = Math.exp(
       -Math.pow((z + 820 + Math.sin(x * 0.006) * 65) / 125, 2)
     );
-
-    const westRidge = Math.exp(
+    const west = Math.exp(
       -Math.pow((x + 820 + Math.sin(z * 0.006) * 55) / 125, 2)
     );
-
-    const eastRidge = Math.exp(
+    const east = Math.exp(
       -Math.pow((x - 820 + Math.sin(z * 0.007) * 55) / 125, 2)
     );
 
-    h += northRidge * 42;
-    h += westRidge * 38;
-    h += eastRidge * 40;
+    h += north * 42;
+    h += west * 38;
+    h += east * 40;
 
     h -= this.gauss(x, z, 0, -550, 260, 150, 20);
     h -= this.gauss(x, z, 520, 20, 180, 260, 17);
@@ -130,17 +128,17 @@ export class IslandWorld {
   }
 
   buildTerrainAndWater() {
-    const waterGeo = new THREE.PlaneGeometry(3200, 3200);
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(3200, 3200),
+      new THREE.MeshStandardMaterial({
+        color: 0x287fa4,
+        roughness: 0.28,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.94
+      })
+    );
 
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x287fa4,
-      roughness: 0.28,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.94
-    });
-
-    const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.y = -3.4;
     water.receiveShadow = true;
@@ -150,16 +148,13 @@ export class IslandWorld {
       this.quality === 'low' ? 180 :
       this.quality === 'high' ? 420 : 280;
 
-    const terrainGeo = new THREE.PlaneGeometry(
-      2100,
-      2100,
-      segments,
-      segments
+    const geometry = new THREE.PlaneGeometry(
+      2100, 2100, segments, segments
     );
 
-    terrainGeo.rotateX(-Math.PI / 2);
+    geometry.rotateX(-Math.PI / 2);
 
-    const positions = terrainGeo.attributes.position;
+    const positions = geometry.attributes.position;
     const colors = [];
 
     const grass = new THREE.Color(0x648b42);
@@ -175,7 +170,7 @@ export class IslandWorld {
 
       positions.setY(i, h);
 
-      const distance = Math.sqrt(x * x + z * z);
+      const distance = Math.hypot(x, z);
       const color = new THREE.Color();
 
       if (distance > this.islandRadius - 95) {
@@ -198,83 +193,72 @@ export class IslandWorld {
       colors.push(color.r, color.g, color.b);
     }
 
-    terrainGeo.setAttribute(
+    geometry.setAttribute(
       'color',
       new THREE.Float32BufferAttribute(colors, 3)
     );
 
-    terrainGeo.computeVertexNormals();
+    geometry.computeVertexNormals();
 
-    const terrainMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.94,
-      metalness: 0,
-      flatShading: false
-    });
-
-    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
-    terrain.receiveShadow = true;
-    terrain.castShadow = false;
-    this.scene.add(terrain);
-
-    const shoreGeo = new THREE.RingGeometry(
-      this.islandRadius - 8,
-      this.islandRadius + 75,
-      160
+    const terrain = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        flatShading: false
+      })
     );
 
-    const shoreMat = new THREE.MeshStandardMaterial({
-      color: 0xd1bd88,
-      roughness: 1,
-      side: THREE.DoubleSide
-    });
+    terrain.receiveShadow = true;
+    this.scene.add(terrain);
 
-    const shore = new THREE.Mesh(shoreGeo, shoreMat);
+    const shore = new THREE.Mesh(
+      new THREE.RingGeometry(
+        this.islandRadius - 8,
+        this.islandRadius + 75,
+        160
+      ),
+      new THREE.MeshStandardMaterial({
+        color: 0xd1bd88,
+        roughness: 1,
+        side: THREE.DoubleSide
+      })
+    );
+
     shore.rotation.x = -Math.PI / 2;
     shore.position.y = -2.65;
     this.scene.add(shore);
   }
 
-  // يحسب ارتفاع الأرض تحت كامل مساحة المبنى، وليس مركزه فقط.
   getFootprintHeights(x, z, width, depth, rotation = 0) {
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
 
     const samples = [
-      [-0.5, -0.5],
-      [0, -0.5],
-      [0.5, -0.5],
-      [-0.5, 0],
-      [0, 0],
-      [0.5, 0],
-      [-0.5, 0.5],
-      [0, 0.5],
-      [0.5, 0.5]
+      [-0.5, -0.5], [0, -0.5], [0.5, -0.5],
+      [-0.5, 0], [0, 0], [0.5, 0],
+      [-0.5, 0.5], [0, 0.5], [0.5, 0.5]
     ];
 
     let min = Infinity;
     let max = -Infinity;
 
     for (const [sx, sz] of samples) {
-      const localX = sx * width;
-      const localZ = sz * depth;
+      const lx = sx * width;
+      const lz = sz * depth;
+      const wx = x + lx * cos + lz * sin;
+      const wz = z - lx * sin + lz * cos;
+      const h = this.getTerrainHeight(wx, wz);
 
-      const worldX = x + localX * cos + localZ * sin;
-      const worldZ = z - localX * sin + localZ * cos;
-
-      const height = this.getTerrainHeight(worldX, worldZ);
-
-      min = Math.min(min, height);
-      max = Math.max(max, height);
+      min = Math.min(min, h);
+      max = Math.max(max, h);
     }
 
     return { min, max };
   }
 
-  // الطريق مقسم إلى مقاطع قصيرة، وكل مقطع يتبع ارتفاع الأرض تحته.
   addRoad(x, z, width, length, rotation = 0) {
-    const step = 5;
-    const segments = Math.max(2, Math.ceil(length / step));
+    const segments = Math.max(2, Math.ceil(length / 3));
     const positions = [];
     const indices = [];
 
@@ -282,18 +266,14 @@ export class IslandWorld {
     const sin = Math.sin(rotation);
 
     for (let i = 0; i <= segments; i++) {
-      const along = -length / 2 + (length * i / segments);
+      const along = -length / 2 + length * i / segments;
 
       for (let side = 0; side <= 2; side++) {
         const across = -width / 2 + width * side / 2;
+        const wx = x + across * cos + along * sin;
+        const wz = z - across * sin + along * cos;
 
-        const worldX = x + across * cos + along * sin;
-        const worldZ = z - across * sin + along * cos;
-
-        const groundY = this.getTerrainHeight(worldX, worldZ);
-        const roadY = groundY + 0.10;
-
-        positions.push(worldX, roadY, worldZ);
+        positions.push(wx, this.getTerrainHeight(wx, wz) + 0.105, wz);
       }
     }
 
@@ -317,39 +297,78 @@ export class IslandWorld {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
-    const material = new THREE.MeshStandardMaterial({
-      color: 0x34383a,
-      roughness: 0.95,
-      side: THREE.DoubleSide
-    });
+    const road = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({
+        color: 0x34383a,
+        roughness: 0.95,
+        side: THREE.DoubleSide
+      })
+    );
 
-    const road = new THREE.Mesh(geometry, material);
     road.receiveShadow = true;
     this.scene.add(road);
-
     return road;
   }
 
+  // الخطوط الصفراء صارت شرائط هندسية فوق الطريق مباشرة.
   addRoadMarkings(x, z, length, rotation = 0) {
-    const dashMaterial = new THREE.MeshBasicMaterial({
-      color: 0xe7c76b
-    });
+    const positions = [];
+    const indices = [];
 
-    for (let along = -length / 2 + 5; along < length / 2; along += 10) {
-      const worldX = x + along * Math.sin(rotation);
-      const worldZ = z + along * Math.cos(rotation);
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
 
-      const groundY = this.getTerrainHeight(worldX, worldZ);
+    const dashLength = 3.2;
+    const dashWidth = 0.34;
+    const spacing = 10;
 
-      const dash = new THREE.Mesh(
-        new THREE.BoxGeometry(0.35, 0.045, 3.2),
-        dashMaterial
+    const addVertex = (along, across) => {
+      const wx = x + across * cos + along * sin;
+      const wz = z - across * sin + along * cos;
+      const y = this.getTerrainHeight(wx, wz) + 0.125;
+
+      positions.push(wx, y, wz);
+    };
+
+    for (
+      let along = -length / 2 + 5;
+      along < length / 2 - 2;
+      along += spacing
+    ) {
+      const start = positions.length / 3;
+
+      addVertex(along, -dashWidth / 2);
+      addVertex(along, dashWidth / 2);
+      addVertex(along + dashLength, -dashWidth / 2);
+      addVertex(along + dashLength, dashWidth / 2);
+
+      indices.push(
+        start, start + 2, start + 1,
+        start + 1, start + 2, start + 3
       );
-
-      dash.position.set(worldX, groundY + 0.17, worldZ);
-      dash.rotation.y = rotation;
-      this.scene.add(dash);
     }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3)
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    const markings = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({
+        color: 0xe7c76b,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      })
+    );
+
+    this.scene.add(markings);
   }
 
   buildRoadsAndBridges() {
@@ -369,7 +388,6 @@ export class IslandWorld {
     this.addRoadMarkings(0, 0, 760, 0);
     this.addRoadMarkings(0, 0, 760, Math.PI / 2);
 
-    // الجسر مضبوط على ارتفاع الأرض عند موقعه.
     const bridgeGround = this.getTerrainHeight(0, 400);
     const bridgeBase = bridgeGround + 1.0;
 
@@ -393,55 +411,31 @@ export class IslandWorld {
       );
 
       barrier.position.set(side * 9, bridgeBase + 1.55, 400);
-      barrier.castShadow = true;
       this.scene.add(barrier);
     }
 
-    // دعامات الجسر.
     for (const z of [370, 400, 430]) {
-      const supportHeight = Math.max(
-        1,
-        bridgeBase - this.getTerrainHeight(0, z)
-      );
+      const ground = this.getTerrainHeight(0, z);
+      const height = Math.max(1, bridgeBase - ground);
 
       const support = new THREE.Mesh(
-        new THREE.BoxGeometry(2.5, supportHeight, 2.5),
+        new THREE.BoxGeometry(2.5, height, 2.5),
         new THREE.MeshStandardMaterial({ color: 0x55595a })
       );
 
-      support.position.set(
-        0,
-        this.getTerrainHeight(0, z) + supportHeight / 2,
-        z
-      );
-
+      support.position.set(0, ground + height / 2, z);
       this.scene.add(support);
     }
   }
 
-  addBoxObstacle(
-    x,
-    z,
-    width,
-    depth,
-    height,
-    color = 0x777777,
-    options = {}
-  ) {
+  addBoxObstacle(x, z, width, depth, height, color = 0x777777, options = {}) {
     const rotation = options.rotation || 0;
-
     const footprint = this.getFootprintHeights(
-      x,
-      z,
-      width,
-      depth,
-      rotation
+      x, z, width, depth, rotation
     );
 
-    // سطح الأساس أفقي عند أعلى نقطة من مساحة المبنى.
     const baseY = footprint.max + 0.18;
 
-    // قاعدة تغطي اختلاف ارتفاع الأرض أسفل المبنى.
     if (options.foundation !== false) {
       const foundationHeight = Math.max(
         0.35,
@@ -485,7 +479,6 @@ export class IslandWorld {
     mesh.rotation.y = rotation;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-
     this.scene.add(mesh);
 
     mesh.userData.baseY = baseY;
@@ -504,62 +497,352 @@ export class IslandWorld {
     return mesh;
   }
 
-  addBuildingDetails(x, z, width, depth, height, baseY = null) {
-    if (baseY === null) {
-      baseY = this.getFootprintHeights(
-        x,
-        z,
-        width,
-        depth
-      ).max + 0.18;
-    }
-
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 1, 0.7, depth + 1),
-      new THREE.MeshStandardMaterial({ color: 0x34383c })
+  createBuildingPart(
+    x, y, z,
+    width, height, depth,
+    color,
+    material = null
+  ) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(width, height, depth),
+      material || new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.78
+      })
     );
 
-    roof.position.set(x, baseY + height + 0.35, z);
-    roof.castShadow = true;
-    this.scene.add(roof);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
 
-    const windowMat = new THREE.MeshStandardMaterial({
-      color: 0x9bd9e8,
-      emissive: 0x234653,
-      metalness: 0.45,
-      roughness: 0.25
+    return mesh;
+  }
+
+  addWindow(x, y, z, width, height, rotation = 0) {
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x34383b,
+      roughness: 0.75
     });
 
-    for (let side = -1; side <= 1; side += 2) {
-      for (let i = 0; i < 2; i++) {
-        const windowMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, 1.8, 0.12),
-          windowMat
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x8ed5e7,
+      emissive: 0x183b49,
+      metalness: 0.45,
+      roughness: 0.22
+    });
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.35, height + 0.35, 0.22),
+      frameMat
+    );
+
+    frame.position.set(x, y, z);
+    frame.rotation.y = rotation;
+    this.scene.add(frame);
+
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(width, height, 0.24),
+      glassMat
+    );
+
+    const offset = rotation === 0 ? 0.13 : 0.13;
+
+    glass.position.set(
+      x,
+      y,
+      z + offset
+    );
+
+    glass.rotation.y = rotation;
+    this.scene.add(glass);
+
+    const sill = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.6, 0.18, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x55595a })
+    );
+
+    sill.position.set(
+      x,
+      y - height / 2 - 0.18,
+      z + 0.18
+    );
+
+    sill.rotation.y = rotation;
+    this.scene.add(sill);
+  }
+
+  addBuildingDetails(x, z, width, depth, height, baseY = null) {
+    if (baseY === null) {
+      baseY = this.getFootprintHeights(x, z, width, depth).max + 0.18;
+    }
+
+    const seed = Math.abs(Math.floor(x * 13 + z * 7));
+    const style = seed % 4;
+
+    const trimColors = [
+      0xd6c4a0,
+      0xc2c6c8,
+      0xb78c63,
+      0xd5d0c4
+    ];
+
+    const trimColor = trimColors[style];
+
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: trimColor,
+      roughness: 0.78
+    });
+
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x34383b,
+      roughness: 0.85
+    });
+
+    // حزام أفقي يفصل الطوابق.
+    for (let level = 1; level < Math.floor(height / 5); level++) {
+      const y = baseY + level * 5;
+
+      this.createBuildingPart(
+        x, y, z,
+        width + 0.55, 0.22, depth + 0.55,
+        trimColor, trimMat
+      );
+    }
+
+    // أعمدة زوايا المبنى.
+    const columnPositions = [
+      [-width / 2, -depth / 2],
+      [width / 2, -depth / 2],
+      [-width / 2, depth / 2],
+      [width / 2, depth / 2]
+    ];
+
+    for (const [cx, cz] of columnPositions) {
+      this.createBuildingPart(
+        x + cx,
+        baseY + height / 2,
+        z + cz,
+        0.55,
+        height + 0.2,
+        0.55,
+        trimColor,
+        trimMat
+      );
+    }
+
+    // نوافذ الواجهة الأمامية والخلفية.
+    const floors = Math.max(1, Math.floor(height / 5));
+    const windowRows = Math.min(4, floors);
+
+    for (let row = 0; row < windowRows; row++) {
+      const y = baseY + 3.2 + row * 4.2;
+      if (y > baseY + height - 1.5) continue;
+
+      const columns = Math.max(1, Math.floor(width / 5));
+
+      for (let col = 0; col < columns; col++) {
+        const px = x - width / 2 + (col + 0.5) * width / columns;
+
+        if (Math.abs(px - x) < 1.2 && row === 0) continue;
+
+        this.addWindow(
+          px, y, z + depth / 2 + 0.12,
+          Math.min(1.8, width / columns * 0.52),
+          2.1,
+          0
         );
 
-        windowMesh.position.set(
-          x + side * (width / 2 + 0.07),
-          baseY + height * 0.58,
-          z + (i - 0.5) * depth * 0.38
+        this.addWindow(
+          px, y, z - depth / 2 - 0.12,
+          Math.min(1.8, width / columns * 0.52),
+          2.1,
+          Math.PI
         );
-
-        windowMesh.rotation.y = Math.PI / 2;
-        this.scene.add(windowMesh);
       }
     }
 
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 2.8, 0.15),
-      new THREE.MeshStandardMaterial({ color: 0x493b2d })
-    );
+    // نوافذ الجوانب.
+    for (let row = 0; row < Math.min(3, windowRows); row++) {
+      const y = baseY + 3.2 + row * 4.2;
 
-    door.position.set(
+      for (const side of [-1, 1]) {
+        const sideX = x + side * (width / 2 + 0.12);
+
+        for (let i = 0; i < 2; i++) {
+          const pz = z + (i - 0.5) * depth * 0.42;
+
+          this.addWindow(
+            sideX, y, pz,
+            1.4, 2.0,
+            Math.PI / 2
+          );
+        }
+      }
+    }
+
+    // مدخل رئيسي واضح.
+    const door = this.createBuildingPart(
       x,
-      baseY + 1.4,
-      z + depth / 2 + 0.08
+      baseY + 1.45,
+      z + depth / 2 + 0.18,
+      2.1,
+      2.9,
+      0.22,
+      0x493b2d
     );
 
-    this.scene.add(door);
+    const doorFrame = this.createBuildingPart(
+      x,
+      baseY + 1.5,
+      z + depth / 2 + 0.12,
+      2.65,
+      3.35,
+      0.18,
+      trimColor,
+      trimMat
+    );
+
+    doorFrame.position.z -= 0.09;
+    door.position.z += 0.08;
+
+    // مظلة فوق المدخل.
+    this.createBuildingPart(
+      x,
+      baseY + 3.25,
+      z + depth / 2 + 1.0,
+      4.2,
+      0.28,
+      2.0,
+      0x34383b,
+      darkMat
+    );
+
+    // درج صغير أمام الباب.
+    for (let i = 0; i < 3; i++) {
+      this.createBuildingPart(
+        x,
+        baseY + 0.18 + i * 0.15,
+        z + depth / 2 + 0.65 + i * 0.45,
+        3.2,
+        0.3,
+        0.9,
+        0x777b7d
+      );
+    }
+
+    // حافة السطح.
+    const roofY = baseY + height + 0.25;
+
+    this.createBuildingPart(
+      x, roofY, z,
+      width + 1.2, 0.55, depth + 1.2,
+      0x34383c,
+      darkMat
+    );
+
+    // سور منخفض حول السطح.
+    const parapetHeight = 0.9;
+
+    this.createBuildingPart(
+      x,
+      roofY + 0.55,
+      z + depth / 2,
+      width + 1.2,
+      parapetHeight,
+      0.35,
+      trimColor,
+      trimMat
+    );
+
+    this.createBuildingPart(
+      x,
+      roofY + 0.55,
+      z - depth / 2,
+      width + 1.2,
+      parapetHeight,
+      0.35,
+      trimColor,
+      trimMat
+    );
+
+    this.createBuildingPart(
+      x + width / 2,
+      roofY + 0.55,
+      z,
+      0.35,
+      parapetHeight,
+      depth + 1.2,
+      trimColor,
+      trimMat
+    );
+
+    this.createBuildingPart(
+      x - width / 2,
+      roofY + 0.55,
+      z,
+      0.35,
+      parapetHeight,
+      depth + 1.2,
+      trimColor,
+      trimMat
+    );
+
+    // غرفة صغيرة على السطح.
+    if (style === 0 || style === 2) {
+      this.createBuildingPart(
+        x,
+        roofY + 1.5,
+        z,
+        width * 0.35,
+        1.5,
+        depth * 0.35,
+        0x777b80
+      );
+    }
+
+    // خزان مياه لبعض المباني.
+    if (style === 1) {
+      const tank = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.2, 2.5, 12),
+        new THREE.MeshStandardMaterial({ color: 0x526b78 })
+      );
+
+      tank.position.set(
+        x + width * 0.22,
+        roofY + 1.8,
+        z
+      );
+
+      this.scene.add(tank);
+    }
+
+    // شرفة أمامية للمباني الأكبر.
+    if (width > 20 && height > 15) {
+      const balconyY = baseY + height * 0.55;
+
+      this.createBuildingPart(
+        x,
+        balconyY - 1.2,
+        z + depth / 2 + 1.1,
+        width * 0.55,
+        0.25,
+        2.0,
+        0x777b80
+      );
+
+      for (let i = -2; i <= 2; i++) {
+        const rail = this.createBuildingPart(
+          x + i * 1.5,
+          balconyY - 0.4,
+          z + depth / 2 + 1.9,
+          0.12,
+          1.4,
+          0.12,
+          0x45494b
+        );
+      }
+    }
   }
 
   buildZones() {
@@ -579,22 +862,16 @@ export class IslandWorld {
 
     for (const [x, z, w, d, h] of city) {
       const building = this.addBoxObstacle(
-        x, z, w, d, h,
-        0x777b80,
-        { foundation: true }
+        x, z, w, d, h, 0x777b80
       );
 
       this.addBuildingDetails(
-        x, z, w, d, h,
-        building.userData.baseY
+        x, z, w, d, h, building.userData.baseY
       );
     }
 
     const containerColors = [
-      0x9b453c,
-      0x315b75,
-      0x777b45,
-      0x9a7840
+      0x9b453c, 0x315b75, 0x777b45, 0x9a7840
     ];
 
     for (let i = 0; i < 16; i++) {
@@ -603,8 +880,7 @@ export class IslandWorld {
 
       this.addBoxObstacle(
         x, z, 15, 7, 6,
-        containerColors[i % containerColors.length],
-        { foundation: true }
+        containerColors[i % containerColors.length]
       );
     }
 
@@ -625,13 +901,11 @@ export class IslandWorld {
 
         const building = this.addBoxObstacle(
           x, z, w, d, h,
-          i % 2 ? 0xb5a080 : 0x92775d,
-          { foundation: true }
+          i % 2 ? 0xb5a080 : 0x92775d
         );
 
         this.addBuildingDetails(
-          x, z, w, d, h,
-          building.userData.baseY
+          x, z, w, d, h, building.userData.baseY
         );
       }
     }
@@ -645,8 +919,7 @@ export class IslandWorld {
 
     for (const [x, z] of towers) {
       const tower = this.addBoxObstacle(
-        x, z, 9, 9, 30, 0x777b80,
-        { foundation: true }
+        x, z, 9, 9, 30, 0x777b80
       );
 
       const top = new THREE.Mesh(
@@ -668,7 +941,6 @@ export class IslandWorld {
       const radius = 470 + (i % 5) * 65;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-
       const h = this.getTerrainHeight(x, z);
 
       const rock = new THREE.Mesh(
@@ -746,7 +1018,6 @@ export class IslandWorld {
 
       const angle = Math.random() * Math.PI * 2;
       const radius = 180 + Math.random() * 780;
-
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
@@ -777,7 +1048,6 @@ export class IslandWorld {
 
     trunks.count = placed;
     leaves.count = placed;
-
     this.scene.add(trunks);
     this.scene.add(leaves);
   }
@@ -788,7 +1058,6 @@ export class IslandWorld {
       this.quality === 'high' ? 850 : 520;
 
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0x777c7b,
       roughness: 1
@@ -843,7 +1112,6 @@ export class IslandWorld {
       this.quality === 'high' ? 2200 : 1300;
 
     const grassGeo = new THREE.ConeGeometry(0.18, 0.9, 3);
-
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0x9aaa56,
       roughness: 1
@@ -936,7 +1204,6 @@ export class IslandWorld {
 
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-
       const x = origin.x + dx * t;
       const y = origin.y + dy * t;
       const z = origin.z + dz * t;
