@@ -30,11 +30,8 @@ export class IslandWorld {
     sun.castShadow = this.quality !== 'low';
 
     if (sun.castShadow) {
-      sun.shadow.mapSize.set(
-        this.quality === 'high' ? 4096 : 2048,
-        this.quality === 'high' ? 4096 : 2048
-      );
-
+      const shadowSize = this.quality === 'high' ? 4096 : 2048;
+      sun.shadow.mapSize.set(shadowSize, shadowSize);
       sun.shadow.camera.left = -500;
       sun.shadow.camera.right = 500;
       sun.shadow.camera.top = 500;
@@ -75,13 +72,11 @@ export class IslandWorld {
 
     let h = 0;
 
-    // تموجات طبيعية واسعة
     h += Math.sin(x * 0.006) * 7;
     h += Math.cos(z * 0.007) * 6;
     h += Math.sin((x + z) * 0.012) * 3.5;
     h += Math.cos((x - z) * 0.017) * 2.2;
 
-    // تلال متنوعة
     h += this.gauss(x, z, 350, 220, 230, 190, 28);
     h += this.gauss(x, z, -350, 300, 210, 250, 24);
     h += this.gauss(x, z, 420, -390, 230, 220, 32);
@@ -89,47 +84,46 @@ export class IslandWorld {
     h += this.gauss(x, z, 20, 550, 250, 180, 20);
     h += this.gauss(x, z, -40, -570, 260, 190, 24);
 
-    // سلسلة جبال شمالية
     h += this.gauss(x, z, -450, -780, 170, 220, 115);
     h += this.gauss(x, z, -200, -850, 150, 190, 145);
     h += this.gauss(x, z, 80, -790, 180, 210, 105);
     h += this.gauss(x, z, 350, -750, 170, 220, 125);
 
-    // سلسلة جبال شرقية
     h += this.gauss(x, z, 760, -350, 190, 170, 125);
     h += this.gauss(x, z, 820, -70, 170, 190, 150);
     h += this.gauss(x, z, 760, 250, 190, 190, 115);
     h += this.gauss(x, z, 700, 520, 180, 190, 95);
 
-    // جبال غربية
     h += this.gauss(x, z, -780, -300, 180, 210, 120);
     h += this.gauss(x, z, -820, 20, 160, 180, 155);
     h += this.gauss(x, z, -760, 350, 200, 200, 110);
 
-    // جبال جنوبية
     h += this.gauss(x, z, -350, 800, 180, 180, 120);
     h += this.gauss(x, z, -40, 850, 170, 190, 150);
     h += this.gauss(x, z, 280, 800, 180, 180, 115);
     h += this.gauss(x, z, 550, 700, 180, 170, 90);
 
-    // خطوط جبلية متموجة لإعطاء شكل سلاسل متصلة
-    const northRidge = Math.exp(-Math.pow((z + 820 + Math.sin(x * 0.006) * 65) / 125, 2));
-    const westRidge = Math.exp(-Math.pow((x + 820 + Math.sin(z * 0.006) * 55) / 125, 2));
-    const eastRidge = Math.exp(-Math.pow((x - 820 + Math.sin(z * 0.007) * 55) / 125, 2));
+    const northRidge = Math.exp(
+      -Math.pow((z + 820 + Math.sin(x * 0.006) * 65) / 125, 2)
+    );
+
+    const westRidge = Math.exp(
+      -Math.pow((x + 820 + Math.sin(z * 0.006) * 55) / 125, 2)
+    );
+
+    const eastRidge = Math.exp(
+      -Math.pow((x - 820 + Math.sin(z * 0.007) * 55) / 125, 2)
+    );
 
     h += northRidge * 42;
     h += westRidge * 38;
     h += eastRidge * 40;
 
-    // وديان منخفضة
     h -= this.gauss(x, z, 0, -550, 260, 150, 20);
     h -= this.gauss(x, z, 520, 20, 180, 260, 17);
     h -= this.gauss(x, z, -500, 500, 230, 180, 18);
 
-    // إبقاء المنطقة المركزية مناسبة للقتال والمدينة
     h *= 1 - this.smooth(0, 190, distance) * 0.18;
-
-    // انخفاض تدريجي نحو الشاطئ
     h = THREE.MathUtils.lerp(h, -2.5, edge);
 
     return Math.max(-2.5, h);
@@ -137,6 +131,7 @@ export class IslandWorld {
 
   buildTerrainAndWater() {
     const waterGeo = new THREE.PlaneGeometry(3200, 3200);
+
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x287fa4,
       roughness: 0.28,
@@ -194,7 +189,10 @@ export class IslandWorld {
       } else {
         color.copy(grass);
         const variation = Math.sin(x * 0.035) * Math.cos(z * 0.035);
-        color.lerp(lightGrass, THREE.MathUtils.clamp(variation * 0.2 + 0.2, 0, 0.4));
+        color.lerp(
+          lightGrass,
+          THREE.MathUtils.clamp(variation * 0.2 + 0.2, 0, 0.4)
+        );
       }
 
       colors.push(color.r, color.g, color.b);
@@ -237,25 +235,124 @@ export class IslandWorld {
     this.scene.add(shore);
   }
 
-  addRoad(x, z, width, length, rotation = 0) {
-    const road = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.12, length),
-      new THREE.MeshStandardMaterial({
-        color: 0x34383a,
-        roughness: 0.95
-      })
-    );
+  // يحسب ارتفاع الأرض تحت كامل مساحة المبنى، وليس مركزه فقط.
+  getFootprintHeights(x, z, width, depth, rotation = 0) {
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
 
-    road.position.set(x, this.getTerrainHeight(x, z) + 0.08, z);
-    road.rotation.y = rotation;
+    const samples = [
+      [-0.5, -0.5],
+      [0, -0.5],
+      [0.5, -0.5],
+      [-0.5, 0],
+      [0, 0],
+      [0.5, 0],
+      [-0.5, 0.5],
+      [0, 0.5],
+      [0.5, 0.5]
+    ];
+
+    let min = Infinity;
+    let max = -Infinity;
+
+    for (const [sx, sz] of samples) {
+      const localX = sx * width;
+      const localZ = sz * depth;
+
+      const worldX = x + localX * cos + localZ * sin;
+      const worldZ = z - localX * sin + localZ * cos;
+
+      const height = this.getTerrainHeight(worldX, worldZ);
+
+      min = Math.min(min, height);
+      max = Math.max(max, height);
+    }
+
+    return { min, max };
+  }
+
+  // الطريق مقسم إلى مقاطع قصيرة، وكل مقطع يتبع ارتفاع الأرض تحته.
+  addRoad(x, z, width, length, rotation = 0) {
+    const step = 5;
+    const segments = Math.max(2, Math.ceil(length / step));
+    const positions = [];
+    const indices = [];
+
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+
+    for (let i = 0; i <= segments; i++) {
+      const along = -length / 2 + (length * i / segments);
+
+      for (let side = 0; side <= 2; side++) {
+        const across = -width / 2 + width * side / 2;
+
+        const worldX = x + across * cos + along * sin;
+        const worldZ = z - across * sin + along * cos;
+
+        const groundY = this.getTerrainHeight(worldX, worldZ);
+        const roadY = groundY + 0.10;
+
+        positions.push(worldX, roadY, worldZ);
+      }
+    }
+
+    for (let i = 0; i < segments; i++) {
+      const a = i * 3;
+      const b = a + 3;
+
+      indices.push(
+        a, a + 1, b,
+        a + 1, b + 1, b,
+        a + 1, a + 2, b + 1,
+        a + 2, b + 2, b + 1
+      );
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions, 3)
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x34383a,
+      roughness: 0.95,
+      side: THREE.DoubleSide
+    });
+
+    const road = new THREE.Mesh(geometry, material);
     road.receiveShadow = true;
     this.scene.add(road);
 
     return road;
   }
 
+  addRoadMarkings(x, z, length, rotation = 0) {
+    const dashMaterial = new THREE.MeshBasicMaterial({
+      color: 0xe7c76b
+    });
+
+    for (let along = -length / 2 + 5; along < length / 2; along += 10) {
+      const worldX = x + along * Math.sin(rotation);
+      const worldZ = z + along * Math.cos(rotation);
+
+      const groundY = this.getTerrainHeight(worldX, worldZ);
+
+      const dash = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.045, 3.2),
+        dashMaterial
+      );
+
+      dash.position.set(worldX, groundY + 0.17, worldZ);
+      dash.rotation.y = rotation;
+      this.scene.add(dash);
+    }
+  }
+
   buildRoadsAndBridges() {
-    // شبكة طرق رئيسية حول المنطقة المركزية
     this.addRoad(0, 0, 14, 760, 0);
     this.addRoad(0, 0, 14, 760, Math.PI / 2);
 
@@ -264,37 +361,18 @@ export class IslandWorld {
     this.addRoad(-330, 0, 10, 380, Math.PI / 2);
     this.addRoad(330, 0, 10, 380, Math.PI / 2);
 
-    // وصلات باتجاه المناطق البعيدة
     this.addRoad(0, -590, 9, 330, 0);
     this.addRoad(0, 590, 9, 330, 0);
     this.addRoad(-590, 0, 9, 330, Math.PI / 2);
     this.addRoad(590, 0, 9, 330, Math.PI / 2);
 
-    // خطوط منتصف الطرق
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xe7c76b });
+    this.addRoadMarkings(0, 0, 760, 0);
+    this.addRoadMarkings(0, 0, 760, Math.PI / 2);
 
-    for (let i = -35; i <= 35; i++) {
-      for (const axis of ['x', 'z']) {
-        const dash = new THREE.Mesh(
-          new THREE.BoxGeometry(
-            axis === 'x' ? 0.35 : 3.2,
-            0.035,
-            axis === 'x' ? 3.2 : 0.35
-          ),
-          dashMat
-        );
+    // الجسر مضبوط على ارتفاع الأرض عند موقعه.
+    const bridgeGround = this.getTerrainHeight(0, 400);
+    const bridgeBase = bridgeGround + 1.0;
 
-        if (axis === 'x') {
-          dash.position.set(i * 10, 0.17, 0);
-        } else {
-          dash.position.set(0, 0.17, i * 10);
-        }
-
-        this.scene.add(dash);
-      }
-    }
-
-    // جسر رئيسي
     const bridge = new THREE.Mesh(
       new THREE.BoxGeometry(18, 1.2, 75),
       new THREE.MeshStandardMaterial({
@@ -303,7 +381,9 @@ export class IslandWorld {
       })
     );
 
-    bridge.position.set(0, 1.2, 400);
+    bridge.position.set(0, bridgeBase, 400);
+    bridge.castShadow = true;
+    bridge.receiveShadow = true;
     this.scene.add(bridge);
 
     for (const side of [-1, 1]) {
@@ -312,13 +392,85 @@ export class IslandWorld {
         new THREE.MeshStandardMaterial({ color: 0x45494b })
       );
 
-      barrier.position.set(side * 9, 2.1, 400);
+      barrier.position.set(side * 9, bridgeBase + 1.55, 400);
+      barrier.castShadow = true;
       this.scene.add(barrier);
+    }
+
+    // دعامات الجسر.
+    for (const z of [370, 400, 430]) {
+      const supportHeight = Math.max(
+        1,
+        bridgeBase - this.getTerrainHeight(0, z)
+      );
+
+      const support = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, supportHeight, 2.5),
+        new THREE.MeshStandardMaterial({ color: 0x55595a })
+      );
+
+      support.position.set(
+        0,
+        this.getTerrainHeight(0, z) + supportHeight / 2,
+        z
+      );
+
+      this.scene.add(support);
     }
   }
 
-  addBoxObstacle(x, z, width, depth, height, color = 0x777777, options = {}) {
-    const y = this.getTerrainHeight(x, z);
+  addBoxObstacle(
+    x,
+    z,
+    width,
+    depth,
+    height,
+    color = 0x777777,
+    options = {}
+  ) {
+    const rotation = options.rotation || 0;
+
+    const footprint = this.getFootprintHeights(
+      x,
+      z,
+      width,
+      depth,
+      rotation
+    );
+
+    // سطح الأساس أفقي عند أعلى نقطة من مساحة المبنى.
+    const baseY = footprint.max + 0.18;
+
+    // قاعدة تغطي اختلاف ارتفاع الأرض أسفل المبنى.
+    if (options.foundation !== false) {
+      const foundationHeight = Math.max(
+        0.35,
+        baseY - footprint.min + 0.12
+      );
+
+      const foundation = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          width + 0.8,
+          foundationHeight,
+          depth + 0.8
+        ),
+        new THREE.MeshStandardMaterial({
+          color: options.foundationColor || 0x55585a,
+          roughness: 0.95
+        })
+      );
+
+      foundation.position.set(
+        x,
+        baseY - foundationHeight / 2,
+        z
+      );
+
+      foundation.rotation.y = rotation;
+      foundation.castShadow = true;
+      foundation.receiveShadow = true;
+      this.scene.add(foundation);
+    }
 
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, depth),
@@ -329,13 +481,15 @@ export class IslandWorld {
       })
     );
 
-    mesh.position.set(x, y + height / 2, z);
+    mesh.position.set(x, baseY + height / 2, z);
+    mesh.rotation.y = rotation;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
-    if (options.rotation) mesh.rotation.y = options.rotation;
-
     this.scene.add(mesh);
+
+    mesh.userData.baseY = baseY;
+    mesh.userData.buildingHeight = height;
 
     if (options.collide !== false) {
       this.colliders.push({
@@ -343,22 +497,29 @@ export class IslandWorld {
         maxX: x + width / 2,
         minZ: z - depth / 2,
         maxZ: z + depth / 2,
-        height
+        height: baseY + height - footprint.min
       });
     }
 
     return mesh;
   }
 
-  addBuildingDetails(x, z, width, depth, height) {
-    const y = this.getTerrainHeight(x, z);
+  addBuildingDetails(x, z, width, depth, height, baseY = null) {
+    if (baseY === null) {
+      baseY = this.getFootprintHeights(
+        x,
+        z,
+        width,
+        depth
+      ).max + 0.18;
+    }
 
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(width + 1, 0.7, depth + 1),
       new THREE.MeshStandardMaterial({ color: 0x34383c })
     );
 
-    roof.position.set(x, y + height + 0.25, z);
+    roof.position.set(x, baseY + height + 0.35, z);
     roof.castShadow = true;
     this.scene.add(roof);
 
@@ -378,7 +539,7 @@ export class IslandWorld {
 
         windowMesh.position.set(
           x + side * (width / 2 + 0.07),
-          y + height * 0.58,
+          baseY + height * 0.58,
           z + (i - 0.5) * depth * 0.38
         );
 
@@ -392,12 +553,16 @@ export class IslandWorld {
       new THREE.MeshStandardMaterial({ color: 0x493b2d })
     );
 
-    door.position.set(x, y + 1.4, z + depth / 2 + 0.08);
+    door.position.set(
+      x,
+      baseY + 1.4,
+      z + depth / 2 + 0.08
+    );
+
     this.scene.add(door);
   }
 
   buildZones() {
-    // المدينة الرئيسية
     const city = [
       [35, 35, 24, 20, 18],
       [75, 35, 22, 20, 16],
@@ -415,14 +580,22 @@ export class IslandWorld {
     for (const [x, z, w, d, h] of city) {
       const building = this.addBoxObstacle(
         x, z, w, d, h,
-        0x777b80
+        0x777b80,
+        { foundation: true }
       );
 
-      this.addBuildingDetails(x, z, w, d, h);
+      this.addBuildingDetails(
+        x, z, w, d, h,
+        building.userData.baseY
+      );
     }
 
-    // منطقة المستودعات والحاويات
-    const containerColors = [0x9b453c, 0x315b75, 0x777b45, 0x9a7840];
+    const containerColors = [
+      0x9b453c,
+      0x315b75,
+      0x777b45,
+      0x9a7840
+    ];
 
     for (let i = 0; i < 16; i++) {
       const x = 300 + (i % 4) * 18;
@@ -430,11 +603,11 @@ export class IslandWorld {
 
       this.addBoxObstacle(
         x, z, 15, 7, 6,
-        containerColors[i % containerColors.length]
+        containerColors[i % containerColors.length],
+        { foundation: true }
       );
     }
 
-    // مستوطنات صغيرة
     const settlements = [
       { x: -390, z: 330 },
       { x: 420, z: 350 },
@@ -450,16 +623,19 @@ export class IslandWorld {
         const d = 12 + (i % 3);
         const h = 7 + (i % 3) * 2;
 
-        this.addBoxObstacle(
+        const building = this.addBoxObstacle(
           x, z, w, d, h,
-          i % 2 ? 0xb5a080 : 0x92775d
+          i % 2 ? 0xb5a080 : 0x92775d,
+          { foundation: true }
         );
 
-        this.addBuildingDetails(x, z, w, d, h);
+        this.addBuildingDetails(
+          x, z, w, d, h,
+          building.userData.baseY
+        );
       }
     }
 
-    // أبراج مراقبة بعيدة
     const towers = [
       [-570, -400],
       [570, -420],
@@ -468,17 +644,25 @@ export class IslandWorld {
     ];
 
     for (const [x, z] of towers) {
-      this.addBoxObstacle(x, z, 9, 9, 30, 0x777b80);
+      const tower = this.addBoxObstacle(
+        x, z, 9, 9, 30, 0x777b80,
+        { foundation: true }
+      );
+
       const top = new THREE.Mesh(
         new THREE.CylinderGeometry(6, 7, 3, 8),
         new THREE.MeshStandardMaterial({ color: 0x393d40 })
       );
 
-      top.position.set(x, this.getTerrainHeight(x, z) + 31.5, z);
+      top.position.set(
+        x,
+        tower.userData.baseY + 31.5,
+        z
+      );
+
       this.scene.add(top);
     }
 
-    // صخور كبيرة وعوائق طبيعية قرب المناطق الجبلية
     for (let i = 0; i < 35; i++) {
       const angle = i * 2.399;
       const radius = 470 + (i % 5) * 65;
@@ -486,6 +670,7 @@ export class IslandWorld {
       const z = Math.sin(angle) * radius;
 
       const h = this.getTerrainHeight(x, z);
+
       const rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(5 + (i % 4) * 2, 0),
         new THREE.MeshStandardMaterial({
@@ -513,7 +698,6 @@ export class IslandWorld {
   }
 
   isNearBuildings(x, z) {
-    // إبقاء المنطقة المحيطة بالمدينة والمستوطنات خالية من الأشجار
     const areas = [
       [80, 60, 190],
       [-390, 330, 95],
@@ -571,7 +755,6 @@ export class IslandWorld {
       if (this.isNearBuildings(x, z)) continue;
 
       const y = this.getTerrainHeight(x, z);
-
       if (y > 105) continue;
 
       const scale = 0.75 + Math.random() * 0.9;
@@ -605,6 +788,7 @@ export class IslandWorld {
       this.quality === 'high' ? 850 : 520;
 
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0x777c7b,
       roughness: 1
@@ -637,6 +821,7 @@ export class IslandWorld {
         Math.random() * Math.PI,
         Math.random() * 0.6
       );
+
       this.dummy.scale.set(
         scale * (0.8 + Math.random() * 0.6),
         scale * 0.6,
@@ -658,6 +843,7 @@ export class IslandWorld {
       this.quality === 'high' ? 2200 : 1300;
 
     const grassGeo = new THREE.ConeGeometry(0.18, 0.9, 3);
+
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0x9aaa56,
       roughness: 1
@@ -682,7 +868,6 @@ export class IslandWorld {
       if (this.isNearBuildings(x, z)) continue;
 
       const y = this.getTerrainHeight(x, z);
-
       if (y > 110) continue;
 
       this.dummy.position.set(x, y + 0.35, z);
@@ -751,6 +936,7 @@ export class IslandWorld {
 
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
+
       const x = origin.x + dx * t;
       const y = origin.y + dy * t;
       const z = origin.z + dz * t;
