@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { SoundEngine } from './audio.js';
 import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
@@ -22,6 +23,7 @@ class ROVANTGame {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
 
@@ -29,7 +31,7 @@ class ROVANTGame {
       62,
       window.innerWidth / window.innerHeight,
       0.2,
-      480
+      3000
     );
 
     this.scene.add(this.camera);
@@ -71,9 +73,14 @@ class ROVANTGame {
 
       onQualityChange: (q) => {
         this.quality = q;
+
         this.renderer.setPixelRatio(
-          q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2)
+          q === 'low' ? 0.85 :
+          q === 'medium' ? Math.min(window.devicePixelRatio, 1.5) :
+          Math.min(window.devicePixelRatio, 2)
         );
+
+        this.renderer.shadowMap.enabled = q !== 'low';
       },
 
       onSensitivityChange: (s) => { this.sensitivity = s; },
@@ -580,7 +587,6 @@ class ROVANTGame {
 
     this.camera.updateProjectionMatrix();
 
-    // منظور الشخص الأول
     if (this.cameraMode === 'first' && !p.inVehicle) {
       const eyeHeight = p.isCrouching ? 1.05 : 1.58;
 
@@ -603,7 +609,6 @@ class ROVANTGame {
       return;
     }
 
-    // منظور الشخص الثالث
     const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.0);
     const height = p.inVehicle ? 3.2 : (p.isCrouching ? 1.7 : 2.1);
 
@@ -735,6 +740,8 @@ class ROVANTGame {
 
         if (this.tracers[i].life <= 0) {
           this.scene.remove(this.tracers[i].line);
+          this.tracers[i].line.geometry.dispose();
+          this.tracers[i].line.material.dispose();
           this.tracers.splice(i, 1);
         }
       }
