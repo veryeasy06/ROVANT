@@ -8,26 +8,35 @@ export class IslandWorld {
     this.colliders = [];
     this.islandRadius = 210;
 
+    this.dummy = new THREE.Object3D();
+
     this.setupLighting();
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
     this.buildZones();
     this.buildFoliageInstanced();
     this.buildNaturalDetails();
+    this.buildGroundDetails();
   }
 
+  // ==========================================
+  // LIGHTING AND ATMOSPHERE
+  // ==========================================
+
   setupLighting() {
-    this.scene.background = new THREE.Color(0x9bc9e8);
-    this.scene.fog = new THREE.Fog(0x9bc9e8, 190, 540);
+    this.scene.background = new THREE.Color(0x91c5e8);
+    this.scene.fog = new THREE.Fog(0x91c5e8, 210, 560);
 
     const hemiLight = new THREE.HemisphereLight(
       0xdff3ff,
-      0x64764b,
-      1.7
+      0x596344,
+      1.65
     );
+
     this.scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfff2d6, 2.3);
+    const dirLight = new THREE.DirectionalLight(0xffe5bd, 2.6);
+
     dirLight.position.set(110, 180, 85);
 
     if (this.quality !== 'low') {
@@ -40,6 +49,7 @@ export class IslandWorld {
       dirLight.shadow.camera.far = 360;
 
       const d = 160;
+
       dirLight.shadow.camera.left = -d;
       dirLight.shadow.camera.right = d;
       dirLight.shadow.camera.top = d;
@@ -47,11 +57,22 @@ export class IslandWorld {
 
       dirLight.shadow.bias = -0.0002;
       dirLight.shadow.normalBias = 0.025;
+      dirLight.shadow.radius = this.quality === 'high' ? 4 : 2;
+
       dirLight.shadow.camera.updateProjectionMatrix();
     }
 
     this.scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xa8d8ff, 0.45);
+    fillLight.position.set(-100, 55, -80);
+    this.scene.add(fillLight);
   }
+
+  // ==========================================
+  // TERRAIN HEIGHT
+  // Keep this unchanged for gameplay compatibility
+  // ==========================================
 
   getTerrainHeight(x, z) {
     const dist = Math.hypot(x, z);
@@ -81,23 +102,46 @@ export class IslandWorld {
     return Math.max(-2.2, h);
   }
 
-  buildTerrainAndWater() {
-    const waterGeo = new THREE.PlaneGeometry(1200, 1200);
+  // ==========================================
+  // TERRAIN AND WATER
+  // ==========================================
 
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x126b99,
-      roughness: 0.2,
-      metalness: 0.18
+  buildTerrainAndWater() {
+    const waterGeo = new THREE.PlaneGeometry(1200, 1200, 1, 1);
+
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x087ca8,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.18
     });
 
     const water = new THREE.Mesh(waterGeo, waterMat);
+
     water.rotation.x = -Math.PI / 2;
     water.position.y = -1.2;
     water.receiveShadow = true;
 
     this.scene.add(water);
 
-    const segs = this.quality === 'low' ? 64 : 120;
+    // Subtle darker ocean ring
+    const oceanRing = new THREE.Mesh(
+      new THREE.RingGeometry(212, 255, 100),
+      new THREE.MeshStandardMaterial({
+        color: 0x075477,
+        roughness: 0.35,
+        metalness: 0.15,
+        side: THREE.DoubleSide
+      })
+    );
+
+    oceanRing.rotation.x = -Math.PI / 2;
+    oceanRing.position.y = -1.15;
+    this.scene.add(oceanRing);
+
+    const segs = this.quality === 'low' ? 64 :
+      this.quality === 'high' ? 180 : 120;
 
     const geo = new THREE.PlaneGeometry(
       440,
@@ -111,10 +155,11 @@ export class IslandWorld {
     const pos = geo.attributes.position;
     const colors = [];
 
-    const grassColor = new THREE.Color(0x557d3b);
-    const darkGrass = new THREE.Color(0x304d2c);
-    const sandColor = new THREE.Color(0xc5a875);
-    const rockColor = new THREE.Color(0x77736a);
+    const grassColor = new THREE.Color(0x638b43);
+    const darkGrass = new THREE.Color(0x354f2c);
+    const lightGrass = new THREE.Color(0x85a957);
+    const sandColor = new THREE.Color(0xc9b080);
+    const rockColor = new THREE.Color(0x858176);
     const mountainColor = new THREE.Color(0x55534e);
 
     const finalColor = new THREE.Color();
@@ -128,21 +173,36 @@ export class IslandWorld {
 
       const dist = Math.hypot(x, z);
 
+      const noise =
+        Math.sin(x * 0.17 + z * 0.09) *
+        Math.cos(z * 0.13 - x * 0.07);
+
+      const detail =
+        Math.sin(x * 0.42) *
+        Math.cos(z * 0.37);
+
       if (dist > this.islandRadius - 25) {
         finalColor.copy(sandColor);
+        finalColor.multiplyScalar(0.94 + (noise + 1) * 0.06);
       } else if (y > 9) {
         finalColor.copy(mountainColor);
+        finalColor.multiplyScalar(0.9 + (noise + 1) * 0.1);
       } else if (y > 5) {
         finalColor.copy(rockColor);
+        finalColor.multiplyScalar(0.9 + (detail + 1) * 0.1);
       } else {
-        const variation =
-          (Math.sin(x * 0.08) *
-           Math.cos(z * 0.08) + 1) * 0.5;
+        const variation = (noise + 1) * 0.5;
 
         finalColor.copy(darkGrass).lerp(
           grassColor,
-          0.35 + variation * 0.65
+          0.25 + variation * 0.55
         );
+
+        if (detail > 0.55) {
+          finalColor.lerp(lightGrass, 0.18);
+        }
+
+        finalColor.multiplyScalar(0.93 + variation * 0.12);
       }
 
       colors.push(
@@ -161,7 +221,7 @@ export class IslandWorld {
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.95,
+      roughness: 1,
       metalness: 0
     });
 
@@ -173,14 +233,23 @@ export class IslandWorld {
     this.scene.add(terrain);
   }
 
+  // ==========================================
+  // ROADS AND BRIDGES
+  // ==========================================
+
   buildRoadsAndBridges() {
     const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x292c30,
-      roughness: 0.92
+      color: 0x292e34,
+      roughness: 0.95
+    });
+
+    const roadEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0x777b7d,
+      roughness: 0.9
     });
 
     const stripeMat = new THREE.MeshBasicMaterial({
-      color: 0xf5b942
+      color: 0xf5c65d
     });
 
     const roadNS = new THREE.Mesh(
@@ -190,7 +259,6 @@ export class IslandWorld {
 
     roadNS.rotation.x = -Math.PI / 2;
     roadNS.position.y = 0.06;
-
     this.scene.add(roadNS);
 
     const roadEW = new THREE.Mesh(
@@ -200,8 +268,28 @@ export class IslandWorld {
 
     roadEW.rotation.x = -Math.PI / 2;
     roadEW.position.y = 0.07;
-
     this.scene.add(roadEW);
+
+    // Road edge lines
+    for (const side of [-1, 1]) {
+      const edgeNS = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.22, 360),
+        roadEdgeMat
+      );
+
+      edgeNS.rotation.x = -Math.PI / 2;
+      edgeNS.position.set(side * 5.35, 0.075, 0);
+      this.scene.add(edgeNS);
+
+      const edgeEW = new THREE.Mesh(
+        new THREE.PlaneGeometry(360, 0.22),
+        roadEdgeMat
+      );
+
+      edgeEW.rotation.x = -Math.PI / 2;
+      edgeEW.position.set(0, 0.08, side * 5.35);
+      this.scene.add(edgeEW);
+    }
 
     for (let i = -160; i <= 160; i += 16) {
       const s1 = new THREE.Mesh(
@@ -211,7 +299,6 @@ export class IslandWorld {
 
       s1.rotation.x = -Math.PI / 2;
       s1.position.set(0, 0.09, i);
-
       this.scene.add(s1);
 
       const s2 = new THREE.Mesh(
@@ -220,8 +307,7 @@ export class IslandWorld {
       );
 
       s2.rotation.x = -Math.PI / 2;
-      s2.position.set(i, 0.09, 0);
-
+      s2.position.set(i, 0.1, 0);
       this.scene.add(s2);
     }
 
@@ -236,9 +322,30 @@ export class IslandWorld {
     bridge.position.set(0, 0.45, 115);
     bridge.castShadow = true;
     bridge.receiveShadow = true;
-
     this.scene.add(bridge);
+
+    // Bridge side barriers
+    const barrierMat = new THREE.MeshStandardMaterial({
+      color: 0x9ba2a7,
+      metalness: 0.55,
+      roughness: 0.5
+    });
+
+    for (const side of [-1, 1]) {
+      const barrier = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.8, 22),
+        barrierMat
+      );
+
+      barrier.position.set(side * 6.2, 1.15, 115);
+      barrier.castShadow = true;
+      this.scene.add(barrier);
+    }
   }
+
+  // ==========================================
+  // OBSTACLES AND COLLIDERS
+  // ==========================================
 
   addBoxObstacle(x, z, w, h, d, color, yOffset = 0) {
     const baseY = this.getTerrainHeight(x, z) + yOffset;
@@ -247,7 +354,8 @@ export class IslandWorld {
       new THREE.BoxGeometry(w, h, d),
       new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.7
+        roughness: 0.72,
+        metalness: 0.04
       })
     );
 
@@ -271,6 +379,112 @@ export class IslandWorld {
     return mesh;
   }
 
+  // ==========================================
+  // BUILDING VISUAL DETAILS
+  // ==========================================
+
+  addBuildingDetails(x, z, w, h, d, color, windows = true) {
+    const baseY = this.getTerrainHeight(x, z);
+
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xb5b6b2,
+      roughness: 0.65
+    });
+
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0x252a30,
+      roughness: 0.82
+    });
+
+    const darkWindowMat = new THREE.MeshStandardMaterial({
+      color: 0x142b3a,
+      roughness: 0.22,
+      metalness: 0.35,
+      emissive: 0x102333,
+      emissiveIntensity: 0.22
+    });
+
+    // Roof edge
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.5, 0.25, d + 0.5),
+      roofMat
+    );
+
+    roof.position.set(x, baseY + h + 0.12, z);
+    roof.castShadow = this.quality !== 'low';
+    this.scene.add(roof);
+
+    // Front facade windows
+    if (windows && h > 5) {
+      const floors = Math.max(1, Math.floor(h / 4));
+      const columns = Math.max(1, Math.floor(w / 4));
+
+      const windowW = Math.min(1.8, w / (columns + 1));
+      const windowH = 1.45;
+
+      for (let floor = 0; floor < floors; floor++) {
+        for (let col = 0; col < columns; col++) {
+          const wx = x - w / 2 + (col + 1) * (w / (columns + 1));
+          const wy = baseY + 2 + floor * 3.5;
+
+          const windowMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(windowW, windowH, 0.08),
+            darkWindowMat
+          );
+
+          windowMesh.position.set(
+            wx,
+            wy,
+            z + d / 2 + 0.055
+          );
+
+          this.scene.add(windowMesh);
+
+          const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(windowW + 0.16, windowH + 0.16, 0.07),
+            trimMat
+          );
+
+          frame.position.set(
+            wx,
+            wy,
+            z + d / 2 + 0.015
+          );
+
+          this.scene.add(frame);
+
+          // Re-add glass slightly forward so it remains visible
+          windowMesh.position.z = z + d / 2 + 0.11;
+        }
+      }
+    }
+
+    // Entrance panel
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(
+        Math.min(1.7, w * 0.22),
+        Math.min(2.6, h * 0.55),
+        0.12
+      ),
+      new THREE.MeshStandardMaterial({
+        color: 0x352a22,
+        roughness: 0.9
+      })
+    );
+
+    door.position.set(
+      x,
+      baseY + Math.min(1.3, h * 0.25),
+      z + d / 2 + 0.1
+    );
+
+    this.scene.add(door);
+  }
+
+  // ==========================================
+  // ZONES
+  // ==========================================
+
   buildZones() {
     const cityBuildings = [
       [24, -24, 14, 14, 14, 0x334155],
@@ -280,7 +494,12 @@ export class IslandWorld {
       [-26, -24, 14, 15, 14, 0x3f3f46]
     ];
 
-    cityBuildings.forEach(b => this.addBoxObstacle(...b));
+    cityBuildings.forEach(b => {
+      this.addBoxObstacle(...b);
+      this.addBuildingDetails(
+        b[0], b[1], b[2], b[3], b[4], b[5], true
+      );
+    });
 
     const containerColors = [
       0xb91c1c,
@@ -315,7 +534,12 @@ export class IslandWorld {
       [-88, 85, 8, 5, 8, 0x854d0e]
     ];
 
-    villageHouses.forEach(h => this.addBoxObstacle(...h));
+    villageHouses.forEach(h => {
+      this.addBoxObstacle(...h);
+      this.addBuildingDetails(
+        h[0], h[1], h[2], h[3], h[4], h[5], false
+      );
+    });
 
     this.addBoxObstacle(-95, -95, 10, 7, 10, 0x713f12);
 
@@ -343,13 +567,17 @@ export class IslandWorld {
       }
     }
 
+    // Street lights
     const poleMat = new THREE.MeshStandardMaterial({
       color: 0x71717a,
-      metalness: 0.7
+      metalness: 0.7,
+      roughness: 0.4
     });
 
-    const bulbMat = new THREE.MeshBasicMaterial({
-      color: 0xffdf80
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xffdf80,
+      emissive: 0xffb52e,
+      emissiveIntensity: 1.1
     });
 
     for (let z = -140; z <= 140; z += 35) {
@@ -360,16 +588,32 @@ export class IslandWorld {
 
       pole.position.set(7.5, 4, z);
 
+      const arm = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.12, 0.12),
+        poleMat
+      );
+
+      arm.position.set(7, 7.8, z);
+
       const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 8, 8),
+        new THREE.SphereGeometry(0.32, 10, 10),
         bulbMat
       );
 
-      bulb.position.set(7.5, 8, z);
+      bulb.position.set(6.5, 7.7, z);
 
-      this.scene.add(pole, bulb);
+      if (this.quality !== 'low') {
+        pole.castShadow = true;
+        arm.castShadow = true;
+      }
+
+      this.scene.add(pole, arm, bulb);
     }
   }
+
+  // ==========================================
+  // TREES
+  // ==========================================
 
   buildFoliageInstanced() {
     const treeCount = this.quality === 'low' ? 55 :
@@ -379,9 +623,8 @@ export class IslandWorld {
       0.3, 0.48, 4.5, 7
     );
 
-    const leavesGeo = new THREE.ConeGeometry(
-      2.8, 5, 8
-    );
+    // Rounded foliage instead of simple cones
+    const leavesGeo = new THREE.IcosahedronGeometry(2.5, 1);
 
     const trunkMat = new THREE.MeshStandardMaterial({
       color: 0x65452b,
@@ -394,7 +637,7 @@ export class IslandWorld {
     });
 
     const upperLeavesMat = new THREE.MeshStandardMaterial({
-      color: 0x367c40,
+      color: 0x438b46,
       roughness: 0.95
     });
 
@@ -441,24 +684,35 @@ export class IslandWorld {
 
       trunks.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(x, y + 4.8 * scale, z);
+      dummy.position.set(x, y + 5.0 * scale, z);
+      dummy.rotation.set(0, i * 0.9, 0);
       dummy.scale.set(
-        1.0 * scale,
-        1.0 * scale,
-        1.0 * scale
+        1.15 * scale,
+        0.95 * scale,
+        1.05 * scale
       );
       dummy.updateMatrix();
 
       lowerLeaves.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(x, y + 6.5 * scale, z);
+      dummy.position.set(
+        x + Math.sin(i) * 0.45,
+        y + 6.7 * scale,
+        z + Math.cos(i) * 0.35
+      );
+
       dummy.scale.setScalar(0.78 * scale);
       dummy.updateMatrix();
 
       middleLeaves.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(x, y + 8.0 * scale, z);
-      dummy.scale.setScalar(0.56 * scale);
+      dummy.position.set(
+        x - Math.sin(i * 0.6) * 0.3,
+        y + 8.1 * scale,
+        z - Math.cos(i * 0.6) * 0.3
+      );
+
+      dummy.scale.setScalar(0.58 * scale);
       dummy.updateMatrix();
 
       upperLeaves.setMatrixAt(idx, dummy.matrix);
@@ -493,15 +747,20 @@ export class IslandWorld {
     );
   }
 
+  // ==========================================
+  // ROCKS
+  // ==========================================
+
   buildNaturalDetails() {
     const rockCount = this.quality === 'low' ? 35 :
       this.quality === 'high' ? 95 : 65;
 
-    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
 
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0x77766f,
-      roughness: 1
+      roughness: 1,
+      flatShading: true
     });
 
     const rocks = new THREE.InstancedMesh(
@@ -511,6 +770,13 @@ export class IslandWorld {
     );
 
     const dummy = new THREE.Object3D();
+    const rockColors = [
+      new THREE.Color(0x77766f),
+      new THREE.Color(0x89867d),
+      new THREE.Color(0x625f59),
+      new THREE.Color(0x9b9487)
+    ];
+
     let idx = 0;
 
     for (let i = 0; i < rockCount * 4 && idx < rockCount; i++) {
@@ -521,13 +787,12 @@ export class IslandWorld {
       const z = Math.sin(angle) * radius;
 
       if (Math.hypot(x, z) > this.islandRadius - 30) continue;
-
       if (Math.abs(x) < 12 || Math.abs(z) < 12) continue;
 
-      // الابتعاد عن منطقة المدينة الرئيسية
+      // Keep the main city area clear
       if (x > 12 && x < 68 && z < -10 && z > -65) continue;
 
-      // الابتعاد عن منطقة الحاويات
+      // Keep the container area clear
       if (x > 105 && x < 150 && z > -45 && z < 45) continue;
 
       const scaleX = 0.7 + (i % 4) * 0.28;
@@ -552,12 +817,17 @@ export class IslandWorld {
       dummy.updateMatrix();
 
       rocks.setMatrixAt(idx, dummy.matrix);
+      rocks.setColorAt(idx, rockColors[i % rockColors.length]);
 
       idx++;
     }
 
     rocks.count = idx;
     rocks.instanceMatrix.needsUpdate = true;
+
+    if (rocks.instanceColor) {
+      rocks.instanceColor.needsUpdate = true;
+    }
 
     if (this.quality !== 'low') {
       rocks.castShadow = true;
@@ -567,6 +837,81 @@ export class IslandWorld {
 
     this.scene.add(rocks);
   }
+
+  // ==========================================
+  // SMALL GROUND VEGETATION
+  // ==========================================
+
+  buildGroundDetails() {
+    const grassCount = this.quality === 'low' ? 180 :
+      this.quality === 'high' ? 650 : 380;
+
+    const grassGeo = new THREE.ConeGeometry(0.16, 0.75, 4);
+
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: 0x638e3e,
+      roughness: 1
+    });
+
+    const grass = new THREE.InstancedMesh(
+      grassGeo,
+      grassMat,
+      grassCount
+    );
+
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+
+    for (let i = 0; i < grassCount * 4 && idx < grassCount; i++) {
+      const x = Math.sin(i * 12.9898) * 155;
+      const z = Math.cos(i * 7.233) * 155;
+
+      if (Math.hypot(x, z) > this.islandRadius - 32) continue;
+      if (Math.abs(x) < 13 || Math.abs(z) < 13) continue;
+
+      // Avoid the central city and container yard
+      if (x > 10 && x < 70 && z < -8 && z > -68) continue;
+      if (x > 105 && x < 150 && z > -45 && z < 45) continue;
+
+      const y = this.getTerrainHeight(x, z);
+
+      if (y > 7) continue;
+
+      const scale = 0.55 + (i % 5) * 0.15;
+
+      dummy.position.set(
+        x,
+        y + 0.3 * scale,
+        z
+      );
+
+      dummy.rotation.set(
+        0,
+        i * 1.7,
+        (i % 3 - 1) * 0.12
+      );
+
+      dummy.scale.set(
+        scale,
+        scale,
+        scale
+      );
+
+      dummy.updateMatrix();
+      grass.setMatrixAt(idx, dummy.matrix);
+
+      idx++;
+    }
+
+    grass.count = idx;
+    grass.instanceMatrix.needsUpdate = true;
+
+    this.scene.add(grass);
+  }
+
+  // ==========================================
+  // COLLISION RESOLUTION
+  // ==========================================
 
   resolveCollisions(pos, radius = 0.5) {
     const dist = Math.hypot(pos.x, pos.z);
@@ -613,6 +958,10 @@ export class IslandWorld {
       }
     }
   }
+
+  // ==========================================
+  // RAY BLOCKING
+  // ==========================================
 
   checkRayBlocked(origin, target) {
     const dir = new THREE.Vector3().subVectors(
