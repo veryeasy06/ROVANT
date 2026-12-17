@@ -6,6 +6,7 @@ export class IslandWorld {
     this.scene = scene;
     this.quality = quality;
     this.colliders = [];
+    this.buildingLocations = [];
     this.islandRadius = 1050;
     this.dummy = new THREE.Object3D();
     this.randomSeed = 82731;
@@ -252,8 +253,10 @@ export class IslandWorld {
     for (const [sx, sz] of samples) {
       const lx = sx * width;
       const lz = sz * depth;
+
       const wx = x + lx * cos + lz * sin;
       const wz = z - lx * sin + lz * cos;
+
       const h = this.getTerrainHeight(wx, wz);
 
       min = Math.min(min, h);
@@ -261,6 +264,129 @@ export class IslandWorld {
     }
 
     return { min, max };
+  }
+
+  getRoadSegments() {
+    return [
+      { axis: 'z', value: 0, min: -380, max: 380, width: 14 },
+      { axis: 'x', value: 0, min: -380, max: 380, width: 14 },
+
+      { axis: 'z', value: 0, min: -520, max: -140, width: 10 },
+      { axis: 'z', value: 0, min: 140, max: 520, width: 10 },
+      { axis: 'x', value: 0, min: -520, max: -140, width: 10 },
+      { axis: 'x', value: 0, min: 140, max: 520, width: 10 },
+
+      { axis: 'z', value: 0, min: -755, max: -425, width: 9 },
+      { axis: 'z', value: 0, min: 425, max: 755, width: 9 },
+      { axis: 'x', value: 0, min: -755, max: -425, width: 9 },
+      { axis: 'x', value: 0, min: 425, max: 755, width: 9 },
+
+      { axis: 'z', value: -330, min: -520, max: -140, width: 10 },
+      { axis: 'z', value: 330, min: 140, max: 520, width: 10 },
+      { axis: 'x', value: -330, min: -520, max: -140, width: 10 },
+      { axis: 'x', value: 330, min: 140, max: 520, width: 10 },
+
+      { axis: 'z', value: -590, min: -755, max: -425, width: 9 },
+      { axis: 'z', value: 590, min: 425, max: 755, width: 9 },
+      { axis: 'x', value: -590, min: -755, max: -425, width: 9 },
+      { axis: 'x', value: 590, min: 425, max: 755, width: 9 }
+    ];
+  }
+
+  isNearRoad(x, z, extra = 0) {
+    const roads = this.getRoadSegments();
+
+    for (const road of roads) {
+      const along = road.axis === 'z' ? z : x;
+      const across = road.axis === 'z' ? x : z;
+
+      if (
+        along >= road.min - extra &&
+        along <= road.max + extra &&
+        Math.abs(across - road.value) < road.width / 2 + extra
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  getRoadFacingRotation(x, z) {
+    const roads = this.getRoadSegments();
+
+    let bestDistance = Infinity;
+    let bestRotation = 0;
+
+    for (const road of roads) {
+      const along = road.axis === 'z' ? z : x;
+      const across = road.axis === 'z' ? x : z;
+
+      const closestAlong = THREE.MathUtils.clamp(
+        along,
+        road.min,
+        road.max
+      );
+
+      const distance = Math.hypot(
+        along - closestAlong,
+        across - road.value
+      );
+
+      if (distance < bestDistance) {
+        bestDistance = distance;
+
+        if (road.axis === 'z') {
+          bestRotation = x > road.value ? -Math.PI / 2 : Math.PI / 2;
+          bestRotation = z > road.value
+            ? Math.PI
+            : 0;
+        } else {
+          bestRotation = x > road.value
+            ? -Math.PI / 2
+            : Math.PI / 2;
+        }
+      }
+    }
+
+    return bestRotation;
+  }
+
+  getRoadFacingRotationForBuilding(x, z, width, depth) {
+    const roads = this.getRoadSegments();
+
+    let bestDistance = Infinity;
+    let bestRotation = 0;
+
+    const candidates = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+
+    for (const rotation of candidates) {
+      const frontX = x + Math.sin(rotation) * (depth / 2 + 1);
+      const frontZ = z + Math.cos(rotation) * (depth / 2 + 1);
+
+      for (const road of roads) {
+        const along = road.axis === 'z' ? frontZ : frontX;
+        const across = road.axis === 'z' ? frontX : frontZ;
+
+        const closestAlong = THREE.MathUtils.clamp(
+          along,
+          road.min,
+          road.max
+        );
+
+        const distance = Math.hypot(
+          along - closestAlong,
+          across - road.value
+        );
+
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestRotation = rotation;
+        }
+      }
+    }
+
+    return bestRotation;
   }
 
   addRoad(x, z, width, length, rotation = 0) {
@@ -314,12 +440,14 @@ export class IslandWorld {
 
     road.receiveShadow = true;
     this.scene.add(road);
+
     return road;
   }
 
   addRoadMarkings(x, z, length, rotation = 0) {
     const positions = [];
     const indices = [];
+
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
 
@@ -330,6 +458,7 @@ export class IslandWorld {
     const addVertex = (along, across) => {
       const wx = x + across * cos + along * sin;
       const wz = z - across * sin + along * cos;
+
       positions.push(
         wx,
         this.getTerrainHeight(wx, wz) + 0.108,
@@ -356,10 +485,12 @@ export class IslandWorld {
     }
 
     const geometry = new THREE.BufferGeometry();
+
     geometry.setAttribute(
       'position',
       new THREE.Float32BufferAttribute(positions, 3)
     );
+
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
@@ -437,6 +568,7 @@ export class IslandWorld {
 
   addBoxObstacle(x, z, width, depth, height, color = 0x777777, options = {}) {
     const rotation = options.rotation || 0;
+
     const footprint = this.getFootprintHeights(
       x, z, width, depth, rotation
     );
@@ -563,6 +695,7 @@ export class IslandWorld {
 
   addBuildingDetails(group, width, depth, height, style, materials) {
     const { trim, dark, glass, frame, sill, roof, accent } = materials;
+
     const frontZ = depth / 2;
     const floors = Math.max(1, Math.floor(height / 4.2));
     const windowRows = Math.min(5, floors);
@@ -693,32 +826,53 @@ export class IslandWorld {
       dark
     );
 
-    // درج متدرج: أعلى درجة قرب الباب، والباقي باتجاه الخارج.
-    const stairWidth = Math.min(3.8, width * 0.48);
-    const stepCount = 4;
-    const stepHeight = 0.2;
-    const stepDepth = 0.48;
+    // درج صغير متدرج ومتصل بمدخل المبنى.
+    const stairWidth = Math.min(3.1, doorWidth * 1.45);
+    const stepCount = 3;
+    const stepDepth = 0.34;
+
+    // حساب ارتفاع الأرض أمام المدخل.
+    const frontWorldX = group.position.x +
+      Math.sin(group.rotation.y) * (depth / 2 + 0.55);
+
+    const frontWorldZ = group.position.z +
+      Math.cos(group.rotation.y) * (depth / 2 + 0.55);
+
+    const groundY = this.getTerrainHeight(frontWorldX, frontWorldZ);
+    const bottomY = groundY - group.position.y;
+
+    // رفض الدرج الطويل جداً بصرياً، مع الحفاظ على حد آمن.
+    const stairDrop = THREE.MathUtils.clamp(
+      -bottomY,
+      0.12,
+      0.65
+    );
 
     for (let i = 0; i < stepCount; i++) {
-      const level = stepCount - i;
+      const topY = -stairDrop * (i / stepCount);
+      const stepHeight = Math.max(0.12, topY - bottomY);
 
       this.createBuildingPart(
         group,
         0,
-        stepHeight * level / 2,
-        frontZ + 0.42 + i * stepDepth,
+        bottomY + stepHeight / 2,
+        frontZ + 0.30 + i * stepDepth,
         stairWidth,
-        stepHeight * level,
+        stepHeight,
         stepDepth,
         sill
       );
     }
 
-    // بسطة أمام الدرج.
+    // بسطة صغيرة في نهاية الدرج.
     this.createBuildingPart(
       group,
-      0, 0.08, frontZ + 2.55,
-      stairWidth + 0.45, 0.16, 0.8,
+      0,
+      bottomY + 0.06,
+      frontZ + 1.42,
+      stairWidth + 0.25,
+      0.12,
+      0.48,
       sill
     );
 
@@ -758,9 +912,8 @@ export class IslandWorld {
       trim
     );
 
-    // تفاصيل مختلفة حسب نوع المبنى.
+    // تفاصيل البيوت الريفية.
     if (style === 'rural') {
-      // سقف قرميد مائل بسيط.
       const ridgeHeight = 2.4;
 
       const roofLeft = this.createBuildingPart(
@@ -787,7 +940,6 @@ export class IslandWorld {
         accent
       );
 
-      // مدخنة.
       this.createBuildingPart(
         group,
         width * 0.28,
@@ -798,8 +950,8 @@ export class IslandWorld {
       );
     }
 
+    // تفاصيل الفلل.
     if (style === 'villa') {
-      // شرفة أمامية.
       const balconyY = height * 0.55;
 
       this.createBuildingPart(
@@ -825,7 +977,6 @@ export class IslandWorld {
         );
       }
 
-      // أعمدة ديكورية أمامية.
       for (const side of [-1, 1]) {
         this.createBuildingPart(
           group,
@@ -838,8 +989,8 @@ export class IslandWorld {
       }
     }
 
+    // واجهات المحلات.
     if (style === 'urban') {
-      // واجهة محلات في الطابق الأرضي.
       this.createBuildingPart(
         group, 0, 1.65, frontZ + 0.16,
         width * 0.48, 2.6, 0.12,
@@ -852,7 +1003,6 @@ export class IslandWorld {
         accent
       );
 
-      // لوحة المحل.
       this.createBuildingPart(
         group, 0, 3.55, frontZ + 0.32,
         width * 0.58, 0.45, 0.18,
@@ -860,15 +1010,14 @@ export class IslandWorld {
       );
     }
 
+    // أبواب المستودعات.
     if (style === 'industrial') {
-      // أبواب مستودع كبيرة.
       this.createBuildingPart(
         group, 0, Math.min(height * 0.34, 2.5), frontZ + 0.18,
         width * 0.58, Math.min(height * 0.65, 4.5), 0.25,
         dark
       );
 
-      // خطوط معدنية على واجهة المستودع.
       for (let i = -2; i <= 2; i++) {
         this.createBuildingPart(
           group,
@@ -882,7 +1031,6 @@ export class IslandWorld {
         );
       }
 
-      // فتحات تهوية علوية.
       for (let i = -1; i <= 1; i++) {
         this.createBuildingPart(
           group,
@@ -895,7 +1043,7 @@ export class IslandWorld {
       }
     }
 
-    // خزان مياه على السطح لبعض المباني.
+    // خزانات المياه.
     if (style === 'urban' || style === 'villa') {
       const tank = new THREE.Mesh(
         new THREE.CylinderGeometry(0.9, 0.9, 1.8, 12),
@@ -985,40 +1133,64 @@ export class IslandWorld {
     };
   }
 
-  isNearRoad(x, z, extra = 0) {
-    return (
-      Math.abs(x) < 14 + extra ||
-      Math.abs(z) < 14 + extra ||
-      (Math.abs(x) < 10 + extra && Math.abs(z) < 760) ||
-      (Math.abs(z) < 10 + extra && Math.abs(x) < 760)
+  isNearBuildings(x, z, extra = 0) {
+    return this.buildingLocations.some(building =>
+      Math.hypot(x - building.x, z - building.z) <
+      building.radius + extra
     );
   }
 
-  isNearBuildings(x, z, extra = 0) {
-    return this.buildingLocations?.some(building =>
-      Math.hypot(x - building.x, z - building.z) <
-      building.radius + extra
-    ) || false;
-  }
-
   canPlaceBuilding(x, z, width, depth, rotation = 0) {
-    const radius = Math.hypot(width, depth) * 0.65;
-
     if (Math.hypot(x, z) > this.islandRadius - 170) return false;
-    if (this.isNearRoad(x, z, radius + 15)) return false;
-    if (this.isNearBuildings(x, z, radius + 13)) return false;
+
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+
+    // فحص مساحة المبنى بالكامل على شبكة نقاط.
+    const grid = 8;
+
+    for (let ix = 0; ix <= grid; ix++) {
+      for (let iz = 0; iz <= grid; iz++) {
+        const lx = (ix / grid - 0.5) * width;
+        const lz = (iz / grid - 0.5) * depth;
+
+        const px = x + lx * cos + lz * sin;
+        const pz = z - lx * sin + lz * cos;
+
+        if (this.isNearRoad(px, pz, 2.5)) return false;
+      }
+    }
+
+    // هامش يمنع تلاصق المباني.
+    if (this.isNearBuildings(
+      x,
+      z,
+      Math.max(width, depth) * 0.72 + 5
+    )) {
+      return false;
+    }
 
     const heights = this.getFootprintHeights(
       x, z, width, depth, rotation
     );
 
     if (heights.max > 75) return false;
-    if (heights.max - heights.min > 15) return false;
+
+    // تجنب الأراضي شديدة الانحدار.
+    if (heights.max - heights.min > 8) return false;
+
+    // لا نسمح بأن تكون واجهة المدخل على حافة منحدر شديد.
+    const frontX = x + Math.sin(rotation) * (depth / 2 + 0.55);
+    const frontZ = z + Math.cos(rotation) * (depth / 2 + 0.55);
+
+    const frontHeight = this.getTerrainHeight(frontX, frontZ);
+
+    if (heights.max - frontHeight > 8) return false;
 
     return true;
   }
 
-  placeRandomBuilding(x, z, type = 'rural') {
+  placeRandomBuilding(x, z, type = 'rural', forcedRotation = null) {
     let width;
     let depth;
     let height;
@@ -1056,13 +1228,20 @@ export class IslandWorld {
       ][Math.floor(this.random() * 4)];
     }
 
-    const rotation = this.random() > 0.5 ? 0 : Math.PI / 2;
+    const rotation = forcedRotation !== null
+      ? forcedRotation
+      : this.getRoadFacingRotationForBuilding(x, z, width, depth);
+
+    if (!this.canPlaceBuilding(x, z, width, depth, rotation)) {
+      return false;
+    }
+
     const footprint = this.getFootprintHeights(
       x, z, width, depth, rotation
     );
+
     const baseY = footprint.max + 0.18;
 
-    // قاعدة المبنى.
     const foundationHeight = Math.max(
       0.4,
       footprint.max - footprint.min + 0.35
@@ -1085,15 +1264,18 @@ export class IslandWorld {
       baseY - foundationHeight / 2,
       z
     );
+
     foundation.rotation.y = rotation;
     foundation.castShadow = true;
     foundation.receiveShadow = true;
     this.scene.add(foundation);
 
-    // مجموعة المبنى: كل التفاصيل داخلها وتدور معها.
+    // كل تفاصيل المبنى تدور مع المجموعة.
     const group = new THREE.Group();
+
     group.position.set(x, baseY, z);
     group.rotation.y = rotation;
+
     this.scene.add(group);
 
     const materials = this.getBuildingMaterials(style, color);
@@ -1106,6 +1288,7 @@ export class IslandWorld {
     body.position.y = height / 2;
     body.castShadow = true;
     body.receiveShadow = true;
+
     group.add(body);
 
     this.addBuildingDetails(
@@ -1136,18 +1319,21 @@ export class IslandWorld {
     this.buildingLocations.push({
       x,
       z,
-      radius: Math.max(width, depth) * 0.85
+      radius: Math.max(width, depth) * 0.72
     });
+
+    return true;
   }
 
   buildZones() {
     this.buildingLocations = [];
 
-    // البلدة المركزية.
+    // البلدة المركزية: مواقع خارج الشوارع.
     const centralTown = [
-      [-85, -75], [-40, -90], [20, -95], [75, -65],
-      [105, -10], [65, 55], [10, 90], [-55, 75],
-      [-115, 25], [-10, 10], [45, -20], [-65, -15]
+      [-55, -55], [-105, -55], [-155, -55],
+      [55, -55], [105, -55], [155, -55],
+      [-55, 55], [-105, 55], [-155, 55],
+      [55, 55], [105, 55], [155, 55]
     ];
 
     for (let i = 0; i < centralTown.length; i++) {
@@ -1161,12 +1347,13 @@ export class IslandWorld {
       this.placeRandomBuilding(x, z, type);
     }
 
-    // مبانٍ متنوعة موزعة حول الجزيرة.
+    // مبانٍ متنوعة حول الجزيرة.
     let placed = 0;
     let attempts = 0;
+
     const targetBuildings = 48;
 
-    while (placed < targetBuildings && attempts < 3000) {
+    while (placed < targetBuildings && attempts < 5000) {
       attempts++;
 
       const angle = this.random() * Math.PI * 2;
@@ -1176,37 +1363,19 @@ export class IslandWorld {
       const z = Math.sin(angle) * radius;
 
       const roll = this.random();
+
       const type =
         roll > 0.88 ? 'villa' :
         roll > 0.68 ? 'urban' :
         roll > 0.52 ? 'industrial' :
         'rural';
 
-      const rotation = this.random() > 0.5 ? 0 : Math.PI / 2;
-
-      let testWidth = 18;
-      let testDepth = 15;
-
-      if (type === 'villa') {
-        testWidth = 25;
-        testDepth = 21;
-      } else if (type === 'urban') {
-        testWidth = 22;
-        testDepth = 18;
-      } else if (type === 'industrial') {
-        testWidth = 24;
-        testDepth = 16;
+      if (this.placeRandomBuilding(x, z, type)) {
+        placed++;
       }
-
-      if (!this.canPlaceBuilding(
-        x, z, testWidth, testDepth, rotation
-      )) continue;
-
-      this.placeRandomBuilding(x, z, type);
-      placed++;
     }
 
-    // مستودعات صناعية إضافية.
+    // مستودعات وحاويات صناعية.
     const containerColors = [
       0x9b453c, 0x315b75, 0x777b45, 0x9a7840
     ];
@@ -1252,6 +1421,7 @@ export class IslandWorld {
     for (let i = 0; i < 35; i++) {
       const angle = i * 2.399;
       const radius = 470 + (i % 5) * 65;
+
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const h = this.getTerrainHeight(x, z);
@@ -1269,6 +1439,7 @@ export class IslandWorld {
       rock.scale.y = 0.7 + (i % 3) * 0.25;
       rock.castShadow = true;
       rock.receiveShadow = true;
+
       this.scene.add(rock);
     }
   }
@@ -1307,11 +1478,12 @@ export class IslandWorld {
 
       const angle = this.random() * Math.PI * 2;
       const radius = 180 + this.random() * 780;
+
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
       if (Math.hypot(x, z) > this.islandRadius - 100) continue;
-      if (this.isNearRoad(x, z)) continue;
+      if (this.isNearRoad(x, z, 2)) continue;
       if (this.isNearBuildings(x, z, 15)) continue;
 
       const y = this.getTerrainHeight(x, z);
@@ -1324,12 +1496,14 @@ export class IslandWorld {
       this.dummy.rotation.set(0, rotation, 0);
       this.dummy.scale.set(scale, scale, scale);
       this.dummy.updateMatrix();
+
       trunks.setMatrixAt(placed, this.dummy.matrix);
 
       this.dummy.position.set(x, y + 7 * scale, z);
       this.dummy.rotation.set(0, rotation, 0);
       this.dummy.scale.set(scale, scale, scale);
       this.dummy.updateMatrix();
+
       leaves.setMatrixAt(placed, this.dummy.matrix);
 
       placed++;
@@ -1337,6 +1511,7 @@ export class IslandWorld {
 
     trunks.count = placed;
     leaves.count = placed;
+
     this.scene.add(trunks);
     this.scene.add(leaves);
   }
@@ -1347,12 +1522,14 @@ export class IslandWorld {
       this.quality === 'high' ? 850 : 520;
 
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0x777c7b,
       roughness: 1
     });
 
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, count);
+
     rocks.castShadow = this.quality !== 'low';
     rocks.receiveShadow = true;
 
@@ -1364,16 +1541,19 @@ export class IslandWorld {
 
       const angle = this.random() * Math.PI * 2;
       const radius = 130 + this.random() * 830;
+
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
       if (radius > this.islandRadius - 90) continue;
-      if (this.isNearRoad(x, z)) continue;
+      if (this.isNearRoad(x, z, 2)) continue;
+      if (this.isNearBuildings(x, z, 8)) continue;
 
       const y = this.getTerrainHeight(x, z);
       const scale = 1 + this.random() * 5;
 
       this.dummy.position.set(x, y + scale * 0.35, z);
+
       this.dummy.rotation.set(
         this.random() * 0.6,
         this.random() * Math.PI,
@@ -1387,6 +1567,7 @@ export class IslandWorld {
       );
 
       this.dummy.updateMatrix();
+
       rocks.setMatrixAt(placed, this.dummy.matrix);
       placed++;
     }
@@ -1401,12 +1582,14 @@ export class IslandWorld {
       this.quality === 'high' ? 2200 : 1300;
 
     const grassGeo = new THREE.ConeGeometry(0.18, 0.9, 3);
+
     const grassMat = new THREE.MeshStandardMaterial({
       color: 0x9aaa56,
       roughness: 1
     });
 
     const grass = new THREE.InstancedMesh(grassGeo, grassMat, count);
+
     grass.castShadow = false;
 
     let placed = 0;
@@ -1417,11 +1600,12 @@ export class IslandWorld {
 
       const angle = this.random() * Math.PI * 2;
       const radius = 30 + this.random() * 950;
+
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
       if (radius > this.islandRadius - 100) continue;
-      if (this.isNearRoad(x, z)) continue;
+      if (this.isNearRoad(x, z, 2)) continue;
       if (this.isNearBuildings(x, z, 12)) continue;
 
       const y = this.getTerrainHeight(x, z);
@@ -1451,8 +1635,13 @@ export class IslandWorld {
     }
 
     for (const c of this.colliders) {
-      const closestX = THREE.MathUtils.clamp(pos.x, c.minX, c.maxX);
-      const closestZ = THREE.MathUtils.clamp(pos.z, c.minZ, c.maxZ);
+      const closestX = THREE.MathUtils.clamp(
+        pos.x, c.minX, c.maxX
+      );
+
+      const closestZ = THREE.MathUtils.clamp(
+        pos.z, c.minZ, c.maxZ
+      );
 
       const dx = pos.x - closestX;
       const dz = pos.z - closestZ;
@@ -1463,6 +1652,7 @@ export class IslandWorld {
 
         if (dist > 0.0001) {
           const push = radius - dist;
+
           pos.x += (dx / dist) * push;
           pos.z += (dz / dist) * push;
         } else {
@@ -1470,6 +1660,7 @@ export class IslandWorld {
           const right = Math.abs(c.maxX - pos.x);
           const top = Math.abs(pos.z - c.minZ);
           const bottom = Math.abs(c.maxZ - pos.z);
+
           const min = Math.min(left, right, top, bottom);
 
           if (min === left) pos.x = c.minX - radius;
@@ -1493,6 +1684,7 @@ export class IslandWorld {
 
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
+
       const x = origin.x + dx * t;
       const y = origin.y + dy * t;
       const z = origin.z + dz * t;
