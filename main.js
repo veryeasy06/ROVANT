@@ -291,6 +291,7 @@ class ROVANTGame {
 
     this.world = new IslandWorld(this.scene, this.quality);
     this.editor.restore();
+    this.world.updateStreaming({x:0,y:0,z:0},true);
     this.buildLobbyShowcase();
     this.sound.startBGM('lobby');
   }
@@ -348,6 +349,7 @@ class ROVANTGame {
 
     this.world = new IslandWorld(this.scene, this.quality);
     this.editor.restore();
+    this.world.updateStreaming({x:0,y:0,z:0},true);
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
@@ -867,9 +869,10 @@ class ROVANTGame {
       }
 
       if(!this.adminFly) this.updateCamera(dt);
+      this.world.updateStreaming(this.camera.position);
       if(this.admin) {
         const a=this.adminFly?this.adminPosition:this.player.position;
-        this.adminPanel.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera | F2 Editor\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
+        this.adminPanel.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera | F2 Editor\nChunks: ${this.world.streamStats?.loaded ?? 0}/${this.world.streamStats?.total ?? 0} | Pending: ${this.world.streamStats?.pending ?? 0}\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
       }
 
       const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
