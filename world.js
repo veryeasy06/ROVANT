@@ -141,7 +141,7 @@ export class IslandWorld {
     return h;
   }
 
-  landHeight(x,z) {
+  baseLandHeight(x,z) {
     let h=-18;
     for(const [cx,cz,rx,rz,seed,kind] of this.islands){
       const u=(x-cx)/rx,v=(z-cz)/rz;
@@ -168,20 +168,65 @@ export class IslandWorld {
     return h;
   }
 
+  terrainNoise(x,z,seed=0) {
+    const ix=Math.floor(x), iz=Math.floor(z);
+    const fx=x-ix, fz=z-iz;
+    const a=fx*fx*(3-2*fx), b=fz*fz*(3-2*fz);
+    const hash=(i,j)=>{
+      let n=Math.imul(i+seed*101,374761393)^Math.imul(j+seed*59,668265263);
+      n=Math.imul(n^(n>>>13),1274126177);
+      return ((n^(n>>>16))>>>0)/4294967295;
+    };
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(hash(ix,iz),hash(ix+1,iz),a),THREE.MathUtils.lerp(hash(ix,iz+1),hash(ix+1,iz+1),a),b);
+  }
+
+  landHeight(x,z) {
+    const base=this.baseLandHeight(x,z);
+    if(base<3) return base;
+    let detail=0;
+    for(const [cx,cz,rx,rz,seed,kind] of this.islands){
+      const u=(x-cx)/rx,v=(z-cz)/rz,d=Math.hypot(u,v);
+      if(d>1.05)continue;
+      const coast=1-this.smooth(.65,.96,d);
+      const mountain=this.smooth(18,75,base);
+      const warp=(this.terrainNoise(x/180,z/180,seed)-.5)*75;
+      const n=this.terrainNoise((x+warp)/105,(z-warp)/105,seed+21);
+      const ridge=1-Math.abs(2*n-1);
+      const fine=this.terrainNoise(x/42,z/42,seed+37)-.5;
+      const small=this.terrainNoise(x/18,z/18,seed+53)-.5;
+      let delta=(ridge*ridge-.45)*48+fine*19+small*5;
+      // Keep existing road corridors and settlement centers stable.
+      let protect=kind===2?1:this.smooth(18,90,Math.min(Math.abs(x-cx),Math.abs(z-cz)));
+      if(kind!==2){
+        const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
+        for(const [a,b] of centers)protect=Math.min(protect,this.smooth(160,260,Math.hypot(x-cx-a*rx,z-cz-b*rz)));
+      }
+      for(const [lx,lz,lr,ld] of this.lakes)protect=Math.min(protect,this.smooth(1.25,1.65,Math.hypot((x-lx)/lr,(z-lz)/ld)));
+      detail+=delta*coast*mountain*protect;
+    }
+    return Math.max(3,base+detail);
+  }
+
   buildTerrainAndWater() {
     const waterMat=new THREE.MeshStandardMaterial({color:0x197fa5,roughness:.32,metalness:.08});
     const water=new THREE.Mesh(new THREE.PlaneGeometry(8000,8000),waterMat);
     water.rotation.x=-Math.PI/2; water.position.y=0; this.scene.add(water);
     const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground});
-    const n=this.quality==='low'?40:64;
+    const n=this.quality==='low'?48:this.quality==='high'?112:80;
     for(let cx=-3500;cx<=3500;cx+=500) for(let cz=-3500;cz<=3500;cz+=500){
       if(!this.islands.some(([x,z,rx,rz])=>Math.abs(cx-x)<rx*1.2+250&&Math.abs(cz-z)<rz*1.2+250)) continue;
       const g=new THREE.PlaneGeometry(500,500,n,n); g.rotateX(-Math.PI/2); g.translate(cx,0,cz);
       const p=g.attributes.position, uv=g.attributes.uv, colors=[];
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),z=p.getZ(i),h=this.landHeight(x,z); p.setY(i,h); uv.setXY(i,x/9,z/9);
-        const c=new THREE.Color(h< -2?0x297d83:h<3?0xd7c69a:h>175?0xd7dfe0:h>65?0x777d71:0x72934d);
-        c.multiplyScalar(.92+.08*Math.sin(x*.019+Math.cos(z*.013))); colors.push(c.r,c.g,c.b);
+        const slope=Math.hypot(this.landHeight(x+4,z)-this.landHeight(x-4,z),this.landHeight(x,z+4)-this.landHeight(x,z-4))/8;
+        const variation=this.terrainNoise(x/65,z/65,71);
+        const c=new THREE.Color(0x627f43).lerp(new THREE.Color(0x929c60),variation);
+        c.lerp(new THREE.Color(0x77736a),Math.max(this.smooth(.24,.85,slope),this.smooth(55,125,h)*.8));
+        c.lerp(new THREE.Color(0xe0e5e6),this.smooth(155,205,h)*(1-this.smooth(.65,1.4,slope)));
+        c.lerp(new THREE.Color(0xd7c69a),1-this.smooth(2,9,h));
+        c.lerp(new THREE.Color(0x297d83),1-this.smooth(-4,0,h));
+        c.multiplyScalar(.88+.20*this.terrainNoise(x/23,z/23,89)); colors.push(c.r,c.g,c.b);
       }
       g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
