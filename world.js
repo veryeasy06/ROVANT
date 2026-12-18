@@ -161,13 +161,7 @@ export class IslandWorld {
     const edgeRadius=.36;
     for(const c of this.nearby(this.colliderGrid,x-edgeRadius,z-edgeRadius,x+edgeRadius,z+edgeRadius,this.colliders)){
       if(!c.walkTop || !Number.isFinite(c.maxY) || c.maxY>limit+.001)continue;
-      if(c.stair){
-        if(x<c.minX-.08||x>c.maxX+.08||z<c.minZ-.08||z>c.maxZ+.08)continue;
-      }else{
-        const dx=x-THREE.MathUtils.clamp(x,c.minX,c.maxX);
-        const dz=z-THREE.MathUtils.clamp(z,c.minZ,c.maxZ);
-        if(dx*dx+dz*dz>edgeRadius*edgeRadius)continue;
-      }
+      if(this.colliderDistance(c,x,z)>(c.stair?.08:edgeRadius))continue;
       h=Math.max(h,c.maxY);
     }
     return h;
@@ -994,7 +988,7 @@ export class IslandWorld {
       const mesh=this.createBuildingPart(group,lx,y,lz,w,h,d,m);
       if(solid){const c=Math.cos(rotation),sn=Math.sin(rotation),wx=x+lx*c+lz*sn,wz=z-lx*sn+lz*c;
         const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2,hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
-        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2,walkTop:h<=1.1 && w>=.45 && d>=.4});}
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2,obb:{x:wx,z:wz,c,sn,hx:w/2,hz:d/2},walkTop:h<=1.1 && w>=.45 && d>=.4});}
       return mesh;
     };
     part(0,-.08,0,width,.16,depth,wood);
@@ -1131,7 +1125,7 @@ export class IslandWorld {
         const wx=x+u*c+v*sn,wz=z-u*sn+v*c;
         const hx=Math.abs(c)*(u1-u0)/2+Math.abs(sn)*(b-a)/2;
         const hz=Math.abs(sn)*(u1-u0)/2+Math.abs(c)*(b-a)/2;
-        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,minY:baseY,maxY:baseY+h,height:h,walkTop:true,stair:true});
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,minY:baseY,maxY:baseY+h,height:h,obb:{x:wx,z:wz,c,sn,hx:(u1-u0)/2,hz:(b-a)/2},walkTop:true,stair:true});
         surface(u0,u1,a,b,h);
       }
       for(let i=0;i<=10;i++){const t=i/10;part(u0+.08,level*t+.45,v1-run*t,.09,.9,.09,wood);}
@@ -1143,10 +1137,10 @@ export class IslandWorld {
         const u=u0+.08,v=(a+b)/2,w=.12,d=b-a;
         const c=Math.cos(rotation),sn=Math.sin(rotation);
         const wx=x+u*c+v*sn,wz=z-u*sn+v*c;
-        const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2;
-        const hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
-        const bottom=i*level/steps-.08,top=(i+1)*level/steps+.92;
-        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,minY:baseY+bottom,maxY:baseY+top,height:top-bottom,walkTop:false});
+        const hx=Math.abs(c)*w/2+Math.abs(sn)*(d/2+.025);
+        const hz=Math.abs(sn)*w/2+Math.abs(c)*(d/2+.025);
+        const bottom=i*level/steps-.25,top=(i+1)*level/steps+1.02;
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,minY:baseY+bottom,maxY:baseY+top,height:top-bottom,obb:{x:wx,z:wz,c,sn,hx:w/2,hz:d/2+.025},rail:true,walkTop:false});
       }
       // Guard the long edge and the low end of the stairwell; leave the
       // high end (v0) completely open for access to the upstairs landing.
@@ -1391,25 +1385,29 @@ export class IslandWorld {
     }
   }
 
+  colliderDistance(c,x,z){
+    let u,v,hx,hz;
+    if(c.obb){const o=c.obb,dx=x-o.x,dz=z-o.z;u=dx*o.c-dz*o.sn;v=dx*o.sn+dz*o.c;hx=o.hx;hz=o.hz;}
+    else{u=x-(c.minX+c.maxX)/2;v=z-(c.minZ+c.maxZ)/2;hx=(c.maxX-c.minX)/2;hz=(c.maxZ-c.minZ)/2;}
+    const a=Math.abs(u)-hx,b=Math.abs(v)-hz;
+    return Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0);
+  }
   playerBlocked(x,z,y,radius,body,step=0,fromX=x,fromZ=z){
     if(Math.hypot(x,z)>this.islandRadius-8-radius)return true;
     for(const [cx,cz,rx,rz,seed,kind] of this.islands)if(kind===2&&Math.hypot(x-cx,z-cz)<Math.max(rx,rz)*1.25+radius)return true;
     for(const c of this.nearby(this.colliderGrid,x-radius,z-radius,x+radius,z+radius,this.colliders)){
       if(c.rayOnly&&!c.ceiling)continue;
       if(y+body<=c.minY+.005||y>=c.maxY-.008)continue;
-      if(c.walkTop&&c.maxY<=y+step+.005)continue;
-      // Permit movement out of an existing overlap, never deeper into it.
-      // Signed distance also distinguishes motion inside a thin collider.
-      const distance=(px,pz)=>{
-        const dx=Math.max(c.minX-px,0,px-c.maxX),dz=Math.max(c.minZ-pz,0,pz-c.maxZ);
-        if(dx||dz)return Math.hypot(dx,dz);
-        return -Math.min(px-c.minX,c.maxX-px,pz-c.minZ,c.maxZ-pz);
-      };
+      if(c.walkTop&&!c.rail&&c.maxY<=y+step+.005)continue;
       const clearance=c.stair?.035:radius;
-      const next=distance(x,z);
+      const next=this.colliderDistance(c,x,z);
       if(next>=clearance-.002)continue;
-      const before=distance(fromX,fromZ);
-      if(before<clearance && next>=before-1e-7)continue;
+      const before=this.colliderDistance(c,fromX,fromZ);
+      // Escape or slide along an existing overlap, but never cross its solid core.
+      if(before<clearance && next>=before-1e-7){
+        const mid=this.colliderDistance(c,(x+fromX)/2,(z+fromZ)/2);
+        if(mid>=Math.min(before,next)-.002)continue;
+      }
       return true;
     }return false;
   }
