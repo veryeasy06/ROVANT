@@ -643,7 +643,7 @@ export class PlayerController {
       const y=Math.max(oldY,nextY);
       const move=(axis,delta)=>{
         const x=this.position.x+(axis==='x'?delta:0),z=this.position.z+(axis==='z'?delta:0);
-        if(!world.playerBlocked(x,z,y,radius,body,step))this.position[axis]+=delta;
+        if(!world.playerBlocked(x,z,y,radius,body,step,this.position.x,this.position.z))this.position[axis]+=delta;
       };
       move('x',this.velocity.x*t);move('z',this.velocity.z*t);
       if(this.velocity.y>0){
