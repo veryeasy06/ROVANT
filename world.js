@@ -51,6 +51,7 @@ export class IslandWorld {
     this.buildGroundDetails();
     this.buildSpatialIndex();
     this.splitNatureBatches();
+    this.initStreaming();
   }
 
   createSurfaceTextures() {
@@ -459,7 +460,7 @@ export class IslandWorld {
         c.multiplyScalar(.84+.25*this.terrainNoise(x/23,z/23,89)); colors.push(c.r,c.g,c.b);
       }
       g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
-      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
+      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;mesh.userData.streamTerrain=true;this.scene.add(mesh);
     }
     for(const [x,z,rx,rz,y] of this.lakes){
       const g=new THREE.BufferGeometry(), vertices=[x,y-2,z], indices=[];
@@ -1323,7 +1324,7 @@ export class IslandWorld {
     for(const q of b.colliders){const o=q.obb||{x:(q.minX+q.maxX)/2,z:(q.minZ+q.maxZ)/2,c:1,sn:0,hx:(q.maxX-q.minX)/2,hz:(q.maxZ-q.minZ)/2};const [u,v]=point(o.x,o.z),a=Math.atan2(o.sn,o.c)+angle;Object.assign(o,{x:u,z:v,c:Math.cos(a),sn:Math.sin(a)});q.obb=o;const ex=Math.abs(o.c)*o.hx+Math.abs(o.sn)*o.hz,ez=Math.abs(o.sn)*o.hx+Math.abs(o.c)*o.hz;Object.assign(q,{minX:u-ex,maxX:u+ex,minZ:v-ez,maxZ:v+ez,minY:q.minY+dy,maxY:q.maxY+dy});}
     for(const f of [...b.floors,...b.surfaces]){[f.x,f.z]=point(f.x,f.z);f.r+=angle;f.y+=dy;}
     Object.assign(b,{x,z,y,r,deleted});Object.assign(b.location,{x,z});
-    this.colliders=deleted?otherC:[...otherC,...b.colliders];this.floors=deleted?otherF:[...otherF,...b.floors];this.upperSurfaces=deleted?otherS:[...otherS,...b.surfaces];this.buildingLocations=deleted?otherL:[...otherL,b.location];this.buildSpatialIndex();return true;
+    this.colliders=deleted?otherC:[...otherC,...b.colliders];this.floors=deleted?otherF:[...otherF,...b.floors];this.upperSurfaces=deleted?otherS:[...otherS,...b.surfaces];this.buildingLocations=deleted?otherL:[...otherL,b.location];this.buildSpatialIndex();this.refreshStreamingBounds();return true;
   }
 
   batchBuildingParts() {
@@ -1649,10 +1650,58 @@ export class IslandWorld {
       for(const ids of cells.values()){
         const mesh=new THREE.InstancedMesh(old.geometry,old.material,ids.length);
         ids.forEach((id,i)=>{old.getMatrixAt(id,matrix);mesh.setMatrixAt(i,matrix);if(old.instanceColor){old.getColorAt(id,color);mesh.setColorAt(i,color);}});
-        mesh.castShadow=old.castShadow&&this.quality==='high';mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
+        mesh.userData.streamNature=true;mesh.castShadow=old.castShadow&&this.quality==='high';mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
       }
       this.scene.remove(old);old.dispose();
     }
+  }
+
+  // V35: spatial render residency. Physics and terrain samples remain authoritative.
+  initStreaming(){
+    this.streamEntries=[];
+    for(const obj of [...this.scene.children]){
+      if(!obj.isMesh&&!obj.isGroup)continue;
+      const box=new THREE.Box3().setFromObject(obj);
+      if(box.isEmpty())continue;
+      const size=box.getSize(new THREE.Vector3());
+      if(size.x>4500||size.z>4500)continue; // ocean / global scenery
+      this.streamEntries.push({obj,box,loaded:true,deleted:false});
+    }
+    this.streamLast=0;
+    this.updateStreaming({x:0,y:0,z:0},true);
+  }
+  refreshStreamingBounds(){
+    if(!this.streamEntries)return;
+    const deleted=new Set(this.editBuildings.filter(b=>b.deleted).flatMap(b=>[b.group,b.foundation]));
+    for(const e of this.streamEntries){
+      e.deleted=deleted.has(e.obj);
+      e.box.setFromObject(e.obj);
+    }
+    this.streamLast=0;
+  }
+  updateStreaming(pos,force=false){
+    if(!this.streamEntries)return;
+    const now=performance.now();
+    if(!force&&now-this.streamLast<100)return;
+    this.streamLast=now;
+    const base=this.quality==='low'?650:this.quality==='high'?1500:1000;
+    const altitude=Math.min(1800,Math.max(0,pos.y-80)*1.5);
+    const pending=[];
+    for(const e of this.streamEntries){
+      const b=e.box;
+      const d=Math.hypot(Math.max(b.min.x-pos.x,0,pos.x-b.max.x),Math.max(b.min.z-pos.z,0,pos.z-b.max.z));
+      const range=(e.obj.userData.streamTerrain?Math.max(base,2400):e.obj.userData.streamNature?base*.8:base)+altitude;
+      const wanted=!e.deleted&&d<=range+(e.loaded?250:0);
+      if(!wanted&&e.loaded){e.obj.removeFromParent();e.loaded=false;}
+      else if(wanted&&!e.loaded)pending.push({e,d});
+    }
+    pending.sort((a,b)=>a.d-b.d);
+    let count=0;
+    for(const {e,d} of pending){
+      if(!force&&d>300&&count>=32)break;
+      this.scene.add(e.obj);e.loaded=true;count++;
+    }
+    this.streamStats={loaded:this.streamEntries.filter(e=>e.loaded).length,total:this.streamEntries.length,pending:pending.length-count};
   }
 
   colliderDistance(c,x,z){
