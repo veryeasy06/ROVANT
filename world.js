@@ -538,7 +538,7 @@ export class IslandWorld {
         const tone=track*(.88+.12*this.terrainNoise(wx/18,wz/18,92));colors.push(tone,tone,tone);
       }
     }
-    for(let i=0;i<segments;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;indices.push(a,a+1,b,a+1,b+1,b);}
+    for(let i=0;i<segments;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;indices.push(a,b,a+1,a+1,b,b+1);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
     const mat=this.roadSurfaceMaterial(kind);mat.vertexColors=true;const road=new THREE.Mesh(g,mat);road.receiveShadow=true;this.scene.add(road);
     if(width>=10&&(kind==='modern'||kind==='old'||kind==='damaged'))this.addRoadMarkings(x,z,length,rotation,kind);
@@ -625,6 +625,8 @@ export class IslandWorld {
       for(let q=0;q<len;q+=6){const l=Math.min(6,len-q),t=(q+l/2)/len,y=THREE.MathUtils.lerp(y0,y1,t),px=ax+dx*len*t,pz=az+dz*len*t;
         for(const side of [-1,1]){const xx=px+dz*7.65*side,zz=pz-dx*7.65*side;
           const m=this.createBuildingPart(group,xx,y+.65,zz,.32,.9,l+.03,rail,angle);m.rotation.x=-Math.atan2(y1-y0,len);
+          const hx=.16,hz=(l+.03)/2, c=Math.cos(angle),sn=Math.sin(angle),ex=Math.abs(c)*hx+Math.abs(sn)*hz,ez=Math.abs(sn)*hx+Math.abs(c)*hz;
+          this.colliders.push({minX:xx-ex,maxX:xx+ex,minZ:zz-ez,maxZ:zz+ez,minY:y+.08,maxY:y+1.1,height:1.02,rail:true,obb:{x:xx,z:zz,c,sn,hx,hz}});
           if(Math.floor(q/6)%5===0){this.createBuildingPart(group,xx,y+2.7,zz,.22,5.4,.22,rail);this.createBuildingPart(group,xx-dz*side*.65,y+5.4,zz+dx*side*.65,1.3,.18,.4,paint,angle);}
         }
         this.createBuildingPart(group,px,y+.10,pz,.18,.035,Math.min(3,l),paint,angle);
@@ -1265,7 +1267,7 @@ export class IslandWorld {
       g.updateMatrixWorld(true);
       for(const m of [...g.children]){
         if(!m.isMesh||m.geometry.type!=='BoxGeometry'||!m.material.isMeshStandardMaterial)continue;
-        const key=[Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale].join(':');
+        const key=[Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
         if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
         const p=m.geometry.parameters;
         batches.get(key).items.push(m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)));
@@ -1334,6 +1336,14 @@ export class IslandWorld {
       const wallH=h-1.65, door=9, dh=5.2;
       part(0,-(y-ground.min+.2)/2,0,w,y-ground.min+.2,d,concrete);
       this.floors.push({x,z,w,d,r:0,y});
+      const entryZ=z+d/2, entryGround=this.renderedHeight(x,entryZ+5), rampRise=Math.max(0,y-entryGround);
+      if(rampRise>.03){
+        const run=Math.max(5,rampRise*8), endZ=entryZ+run, low=this.renderedHeight(x,endZ);
+        const gRamp=new THREE.BufferGeometry();
+        gRamp.setAttribute('position',new THREE.Float32BufferAttribute([-4.4,y,entryZ-z,4.4,y,entryZ-z,-4.4,low,endZ-z,4.4,low,endZ-z].map((v,i)=>i%3===1?v-y:v),3));
+        gRamp.setIndex([0,2,1,1,2,3]);gRamp.computeVertexNormals();g.add(new THREE.Mesh(gRamp,mat(concrete)));
+        this.upperSurfaces.push({x,z,r:0,u0:-4.4,u1:4.4,v0:d/2,v1:d/2+run,y:low,rise:y-low,groundEntry:true});
+      }
       for(const side of [-1,1]){
         part(side*(w/2-.18),wallH/2,0,.36,wallH,d,steel,true);
         part(side*(door/2+(w-door)/4),wallH/2,d/2-.18,(w-door)/2,wallH,.36,steel,true);
@@ -1357,6 +1367,7 @@ export class IslandWorld {
         part(side*(door/2+1.8),dh/2,d/2+.14,2.5,dh,.18,style.roof);
         for(let k=-d/2+6;k<d/2-7;k+=10){
           const u=side*(w/2-5);
+          if(two&&side<0&&k>-5&&k<12)continue;
           if(variant%4===1||variant%4===2){
             for(const du of [-1.5,1.5])for(const dk of [-1.8,1.8])part(u+du,1.9,k+dk,.16,3.8,.16,trim,true);
             for(const level of [.3,1.8,3.3]){part(u,level,k,3.2,.18,3.8,trim,true,true);for(const dk of [-.9,.9])part(u,level+.52,k+dk,2.3,.85,1.5,0x9b805b,true,true);}
