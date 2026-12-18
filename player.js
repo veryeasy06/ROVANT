@@ -645,7 +645,11 @@ export class PlayerController {
         const x=this.position.x+(axis==='x'?delta:0),z=this.position.z+(axis==='z'?delta:0);
         if(!world.playerBlocked(x,z,y,radius,body,step,this.position.x,this.position.z))this.position[axis]+=delta;
       };
-      move('x',this.velocity.x*t);move('z',this.velocity.z*t);
+      const dx=this.velocity.x*t,dz=this.velocity.z*t;
+      if(!world.playerBlocked(this.position.x+dx,this.position.z+dz,y,radius,body,step,this.position.x,this.position.z)){
+        this.position.x+=dx;this.position.z+=dz;
+      }else if(Math.abs(dx)>=Math.abs(dz)){move('x',dx);move('z',dz);}
+      else{move('z',dz);move('x',dx);}
       if(this.velocity.y>0){
         const ceiling=world.ceilingHeight(this.position.x,this.position.z,oldY,oldY+body);
         if(nextY+body>ceiling){nextY=Math.max(oldY,ceiling-body);this.velocity.y=0;}
