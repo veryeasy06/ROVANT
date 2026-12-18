@@ -1062,194 +1062,107 @@ export class IslandWorld {
     }
   }
 
-  buildFoliageInstanced() {
-    const count =
-      this.quality === 'low' ? 900 :
-      this.quality === 'high' ? 3200 : 1900;
-
-    const trunkGeo = new THREE.CylinderGeometry(0.45, 0.7, 5, 6);
-    const leafGeo = new THREE.LatheGeometry([
-      new THREE.Vector2(0, -4), new THREE.Vector2(3.3, -3.8),
-      new THREE.Vector2(1.9, -1.5), new THREE.Vector2(2.6, -1.4),
-      new THREE.Vector2(1.2, 0.8), new THREE.Vector2(1.8, 0.9),
-      new THREE.Vector2(0, 4.5)
-    ], this.quality === 'low' ? 7 : 10);
-
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x63452c,
-      roughness: 1
-    });
-
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: 0xa5bd91,
-      roughness: 1
-    });
-
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
-
-    trunks.castShadow = this.quality !== 'low';
-    leaves.castShadow = this.quality !== 'low';
-    trunks.receiveShadow = true;
-    leaves.receiveShadow = true;
-
-    let placed = 0;
-    let attempts = 0;
-
-    while (placed < count && attempts < count * 5) {
-      attempts++;
-
-      const angle = this.random() * Math.PI * 2;
-      const island=this.islands[Math.floor(this.random()*8)];
-      const radius=Math.sqrt(this.random())*.88;
-      const x=island[0]+Math.cos(angle)*radius*island[2];
-      const z=island[1]+Math.sin(angle)*radius*island[3];
-
-      if (Math.hypot(x, z) > this.islandRadius - 100) continue;
-      if (this.isNearRoad(x, z, 2)) continue;
-      if (this.isNearBuildings(x, z, 15)) continue;
-
-      const y = this.getTerrainHeight(x, z);
-      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
-      if (y < 4 || y > 105) continue;
-
-      const scale = 0.75 + this.random() * 0.9;
-      const rotation = this.random() * Math.PI * 2;
-
-      this.dummy.position.set(x, y + 2.5 * scale, z);
-      this.dummy.rotation.set(0, rotation, 0);
-      this.dummy.scale.set(scale, scale, scale);
-      this.dummy.updateMatrix();
-
-      trunks.setMatrixAt(placed, this.dummy.matrix);
-
-      this.dummy.position.set(x, y + 7 * scale, z);
-      this.dummy.rotation.set(0, rotation, 0);
-      this.dummy.scale.set(scale, scale, scale);
-      this.dummy.updateMatrix();
-
-      leaves.setMatrixAt(placed, this.dummy.matrix);
-      leaves.setColorAt(placed, new THREE.Color().setHSL(0.25 + (placed % 7) * 0.008, 0.25, 0.48 + (placed % 5) * 0.045));
-
-      placed++;
+  naturePoint(clearance, maxHeight = 240) {
+    const island = this.islands[Math.floor(this.random()*8)];
+    const a = this.random()*Math.PI*2, r = Math.sqrt(this.random())*.91;
+    const x = island[0]+Math.cos(a)*r*island[2], z = island[1]+Math.sin(a)*r*island[3];
+    const y = this.landHeight(x,z);
+    if (y<4 || y>maxHeight || Math.hypot(x,z)<25 || this.isNearRoad(x,z,clearance) || this.isNearBuildings(x,z,clearance+3)) return null;
+    if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+clearance,ld+clearance)<1.12)) return null;
+    for(const b of this.bridges){
+      const t=((x-b.ax)*b.dx+(z-b.az)*b.dz)/b.len;
+      if(t>=0&&t<=1&&Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2+clearance)return null;
     }
-
-    trunks.count = placed;
-    leaves.count = placed;
-
-    this.scene.add(trunks);
-    this.scene.add(leaves);
+    return {x,y,z};
   }
 
-  buildNaturalDetails() {
-    const count =
-      this.quality === 'low' ? 280 :
-      this.quality === 'high' ? 850 : 520;
-
-    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-
-    const rockMat = new THREE.MeshStandardMaterial({
-      color: 0x777c7b,
-      roughness: 1
-    });
-
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, count);
-
-    rocks.castShadow = this.quality !== 'low';
-    rocks.receiveShadow = true;
-
-    let placed = 0;
-    let attempts = 0;
-
-    while (placed < count && attempts < count * 5) {
-      attempts++;
-
-      const angle = this.random() * Math.PI * 2;
-      const island=this.islands[Math.floor(this.random()*8)];
-      const radius=Math.sqrt(this.random())*.88;
-      const x=island[0]+Math.cos(angle)*radius*island[2];
-      const z=island[1]+Math.sin(angle)*radius*island[3];
-
-      if (radius > this.islandRadius - 90) continue;
-      if (this.isNearRoad(x, z, 2)) continue;
-      if (this.isNearBuildings(x, z, 8)) continue;
-
-      const y = this.getTerrainHeight(x, z);
-      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
-      if (y < 3) continue;
-      const scale = 1 + this.random() * 5;
-
-      this.dummy.position.set(x, y + scale * 0.35, z);
-
-      this.dummy.rotation.set(
-        this.random() * 0.6,
-        this.random() * Math.PI,
-        this.random() * 0.6
-      );
-
-      this.dummy.scale.set(
-        scale * (0.8 + this.random() * 0.6),
-        scale * 0.6,
-        scale * (0.8 + this.random() * 0.6)
-      );
-
-      this.dummy.updateMatrix();
-
-      rocks.setMatrixAt(placed, this.dummy.matrix);
-      placed++;
-    }
-
-    rocks.count = placed;
-    this.scene.add(rocks);
+  natureBatch(geo,color,capacity,shadow=false){
+    const mesh=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}),capacity);
+    mesh.count=0; mesh.castShadow=shadow&&this.quality!=='low'; mesh.receiveShadow=true;
+    this.scene.add(mesh); return mesh;
   }
 
-  buildGroundDetails() {
-    const count =
-      this.quality === 'low' ? 700 :
-      this.quality === 'high' ? 2200 : 1300;
+  natureInstance(mesh,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,color=null){
+    const i=mesh.count;
+    if(i>=mesh.instanceMatrix.count)return;
+    this.dummy.position.set(x,y,z);this.dummy.scale.set(sx,sy,sz);this.dummy.rotation.set(rx,ry,rz);this.dummy.updateMatrix();
+    mesh.setMatrixAt(i,this.dummy.matrix);if(color)mesh.setColorAt(i,color);mesh.count++;
+  }
 
-    const grassGeo = new THREE.ConeGeometry(0.18, 0.9, 3);
+  natureObstacle(x,y,z,r,h){
+    this.colliders.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,minY:y,maxY:y+h,height:h,nature:true});
+  }
 
-    const grassMat = new THREE.MeshStandardMaterial({
-      color: 0x9aaa56,
-      roughness: 1
-    });
+  natureClear(x,z,r){
+    return !this.colliders.some(c=>x+r>c.minX&&x-r<c.maxX&&z+r>c.minZ&&z-r<c.maxZ);
+  }
 
-    const grass = new THREE.InstancedMesh(grassGeo, grassMat, count);
-
-    grass.castShadow = false;
-
-    let placed = 0;
-    let attempts = 0;
-
-    while (placed < count && attempts < count * 5) {
-      attempts++;
-
-      const angle = this.random() * Math.PI * 2;
-      const island=this.islands[Math.floor(this.random()*8)];
-      const radius=Math.sqrt(this.random())*.88;
-      const x=island[0]+Math.cos(angle)*radius*island[2];
-      const z=island[1]+Math.sin(angle)*radius*island[3];
-
-      if (radius > this.islandRadius - 100) continue;
-      if (this.isNearRoad(x, z, 2)) continue;
-      if (this.isNearBuildings(x, z, 12)) continue;
-
-      const y = this.getTerrainHeight(x, z);
-      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
-      if (y < 4 || y > 110) continue;
-
-      this.dummy.position.set(x, y + 0.35, z);
-      this.dummy.rotation.set(0, this.random() * Math.PI, 0);
-      this.dummy.scale.setScalar(0.5 + this.random() * 1.4);
-      this.dummy.updateMatrix();
-
-      grass.setMatrixAt(placed, this.dummy.matrix);
-      placed++;
+  buildFoliageInstanced(){
+    const n=this.quality==='low'?1300:this.quality==='high'?5200:3000;
+    const trunk=this.natureBatch(new THREE.CylinderGeometry(.55,1,1,9),0x79583e,n,true);
+    const branches=this.natureBatch(new THREE.CylinderGeometry(.35,1,1,6),0x79583e,n*3,true);
+    const crown=this.natureBatch(new THREE.IcosahedronGeometry(1,1),0xffffff,n*5,true);
+    const pine=this.natureBatch(new THREE.ConeGeometry(1,1,10),0xffffff,n*4,true);
+    for(let i=0,k=0;i<n*8&&k<n;i++){
+      const p=this.naturePoint(7,145);if(!p)continue;
+      const {x,y,z}=p;const h=this.randomRange(7,16),r=h*.055;
+      if(!this.natureClear(x,z,3))continue;
+      const slope=Math.hypot(this.landHeight(x+2,z)-this.landHeight(x-2,z),this.landHeight(x,z+2)-this.landHeight(x,z-2))/4;
+      if(slope>.75)continue;
+      this.natureInstance(trunk,x,y+h*.36,z,r,h*.78,r);
+      const conifer=y>65||this.random()<.35;
+      const col=new THREE.Color().setHSL(this.randomRange(.22,.32),this.randomRange(.32,.58),this.randomRange(.23,.42));
+      if(conifer){
+        for(let j=0;j<4;j++){const w=h*(.29-j*.052);this.natureInstance(pine,x,y+h*(.48+j*.15),z,w,h*.43,w,0,this.random()*6.28,0,col);}
+      }else{
+        for(let j=0;j<3;j++){
+          const a=j*2.094+this.random()*.5,dx=Math.cos(a),dz=Math.sin(a),len=h*.29;
+          const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.85,dz).normalize());
+          const e=new THREE.Euler().setFromQuaternion(q);
+          this.natureInstance(branches,x+dx*len*.32,y+h*.62,z+dz*len*.32,r*.52,len,r*.52,e.x,e.y,e.z);
+          this.natureInstance(crown,x+dx*h*.17,y+h*.78,z+dz*h*.17,h*.22,h*.20,h*.22,0,a,0,col);
+        }
+        this.natureInstance(crown,x,y+h*.94,z,h*.25,h*.23,h*.25,0,this.random()*6.28,0,col);
+      }
+      this.natureObstacle(x,y-.4,z,r,h*.85);k++;
     }
+  }
 
-    grass.count = placed;
-    this.scene.add(grass);
+  buildNaturalDetails(){
+    const n=this.quality==='low'?650:this.quality==='high'?2200:1200;
+    const geo=new THREE.IcosahedronGeometry(1,1),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),f=1+.16*Math.sin(x*13+y*9+z*7);p.setXYZ(i,x*f,y*f,z*f);}
+    geo.computeVertexNormals();
+    const rocks=this.natureBatch(geo,0xffffff,n,true);
+    for(let i=0,k=0;i<n*8&&k<n;i++){
+      const size=this.randomRange(.65,5.5),p=this.naturePoint(size*1.6+2);if(!p)continue;
+      const {x,y,z}=p;const sx=size*this.randomRange(.85,1.3),sz=size*this.randomRange(.75,1.25),sy=size*this.randomRange(.55,1.05),r=Math.max(sx,sz)*1.16;
+      if(!this.natureClear(x,z,r+1))continue;
+      const col=new THREE.Color().setHSL(.10,.08,this.randomRange(.32,.57));
+      this.natureInstance(rocks,x,y+sy*.35,z,sx,sy,sz,0,this.random()*6.28,0,col);
+      if(size>=1.1)this.natureObstacle(x,y-sy,z,r,sy*2.2);k++;
+    }
+  }
+
+  buildGroundDetails(){
+    const n=this.quality==='low'?3500:this.quality==='high'?20000:9500;
+    const vertices=[];
+    for(let i=0;i<7;i++){
+      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*.25,z=dz*.25,h=.35+(i%4)*.14,w=.045;
+      vertices.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*.16,h,z+dz*.16);
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
+    const grass=this.natureBatch(geo,0xffffff,n);
+    const bushes=this.natureBatch(new THREE.IcosahedronGeometry(1,1),0xffffff,Math.ceil(n/15));
+    for(let i=0,k=0;i<n*5&&k<n;i++){
+      const p=this.naturePoint(2,105);if(!p)continue;
+      const {x,y,z}=p;if(!this.natureClear(x,z,.5))continue;
+      const col=new THREE.Color().setHSL(this.randomRange(.18,.29),this.randomRange(.35,.65),this.randomRange(.28,.52));
+      const scale=this.randomRange(.65,1.8);
+      this.natureInstance(grass,x,y-.05,z,scale,scale,scale,0,this.random()*6.28,0,col);
+      if(k%15===0)this.natureInstance(bushes,x,y+.35,z,scale*.7,scale*.45,scale*.7,0,this.random()*6.28,0,col);
+      k++;
+    }
   }
 
   resolveCollisions(pos, radius = 0.5) {
@@ -1270,6 +1183,7 @@ export class IslandWorld {
     }
     for (const c of this.colliders) {
       if(c.rayOnly) continue;
+      if(pos.x+radius<c.minX||pos.x-radius>c.maxX||pos.z+radius<c.minZ||pos.z-radius>c.maxZ)continue;
       const closestX = THREE.MathUtils.clamp(
         pos.x, c.minX, c.maxX
       );
@@ -1311,7 +1225,8 @@ export class IslandWorld {
 
   checkRayBlocked(origin,target){
     for(const c of this.colliders){
-      const ground=this.landHeight((c.minX+c.maxX)/2,(c.minZ+c.maxZ)/2);
+      if(Math.max(origin.x,target.x)<c.minX||Math.min(origin.x,target.x)>c.maxX||Math.max(origin.z,target.z)<c.minZ||Math.min(origin.z,target.z)>c.maxZ)continue;
+      const ground=c.minY??this.landHeight((c.minX+c.maxX)/2,(c.minZ+c.maxZ)/2);
       const bounds=[[c.minX,c.maxX],[c.minY??ground,c.maxY??ground+c.height],[c.minZ,c.maxZ]];
       let lo=0,hi=1;
       for(let i=0;i<3;i++){
