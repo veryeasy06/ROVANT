@@ -1,5 +1,4 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap');
 
 :root {
   --bg-dark: #09090b;
@@ -1033,3 +1032,96 @@ html, body {
     font-size: 8px !important;
   }
 }
+
+/* Archipelago season */
+#main-menu,#loading-screen {
+  background:linear-gradient(180deg,#060c18a8,transparent 24%,transparent 58%,#050a13ee),url(rovant.png) center/cover no-repeat #101726;
+  padding:clamp(12px,3vh,38px) clamp(14px,3vw,60px);
+}
+#main-menu {isolation:isolate}
+#loading-screen {justify-content:flex-end;padding-bottom:6vh}
+#loading-screen .brand-title,#loading-screen .crown-emblem {display:none}
+#loading-screen .subtitle {font:bold 16px system-ui;color:#fff3d4;text-shadow:0 2px 6px black}
+#loading-screen .progress-bar {height:5px;width:min(65vw,440px)}
+#loading-screen .progress-fill {background:linear-gradient(90deg,#a74a17,#ffd77a);box-shadow:0 0 15px #efa138}
+#main-menu .logo-box,#main-menu .char-badge,#main-menu button {
+  background:linear-gradient(125deg,#192538f5,#070d17ee);
+  border:1px solid #ffdc9555;border-radius:5px;color:#fff4db;
+  box-shadow:0 4px 15px #03050950;
+}
+#main-menu .edition-tag {color:#f9cf80;letter-spacing:2px;font:700 10px system-ui}
+#main-menu .game-logo {font:italic 900 23px system-ui;letter-spacing:1px}
+#main-menu .crown-icon {display:none}
+#main-menu #btn-start-battle {
+  color:#1a1005;background:linear-gradient(115deg,#ea9736,#ffe697 52%,#f2ad4e);
+  font-size:clamp(16px,2.3vw,24px);padding:12px 4vw;
+  border:1px solid #fff0b4;clip-path:polygon(0 0,94% 0,100% 24%,100% 100%,6% 100%,0 76%);
+}
+#main-menu button:hover {border-color:#ffdb95;filter:brightness(1.16)}
+#main-menu .char-badge {border-right:3px solid #ffc666}
+#main-menu .lobby-center-info {align-items:flex-end}
+#optic {display:none;pointer-events:none}
+.scoped #optic {display:block;position:absolute;inset:0;background:radial-gradient(circle,transparent 0 36vmin,#171b1e 36.2vmin 37vmin,#05070aec 37.3vmin)}
+.scoped .crosshair::before{height:68vmin;width:1px;background:#13171b}
+.scoped .crosshair::after{width:68vmin;height:1px;background:#13171b}
+.scoped .ch-dot {z-index:2;background:#f64b35}
+@media(max-height:520px),(max-width:700px) {
+  #main-menu button,#main-menu .logo-box,#main-menu .char-badge {padding:7px 10px;font-size:13px}
+  #main-menu .game-logo{font-size:16px}
+  #main-menu .edition-tag{font-size:8px}
+  #main-menu .lobby-footer,#main-menu .side-menu-btns {gap:6px}
+  #main-menu #btn-start-battle{font-size:16px;padding:9px 20px}
+}
+@media(orientation:portrait){
+  #main-menu,#loading-screen {background-size:100% 100%,100% auto}
+  #main-menu .lobby-header,#main-menu .lobby-footer {justify-content:center}
+  #main-menu .logo-box {display:none}
+}
+.action-buttons {pointer-events:none}
+.touch-btn,.pad-preview {
+  pointer-events:auto;touch-action:none;box-sizing:border-box;
+  background:radial-gradient(circle at 35% 15%,#374b5dc9,#0b111dda 70%);
+  color:#ffefd0;border:1px solid #f9d598bb;border-radius:50%;
+  box-shadow:0 3px 9px #0006,inset 0 0 0 3px #0d131b88,inset 0 0 0 4px #ffffff1a;
+}
+.touch-btn svg {width:52%;height:52%;pointer-events:none}
+.fire-btn {background:radial-gradient(circle at 50% 40%,#dc682d,#882e20cf);color:white}
+.pos-camera {bottom:6px;right:156px}
+.joystick-base {width:86%;height:86%}
+.joystick-stick {width:41%;height:41%}
+#layout-editor {position:fixed;inset:0;background:linear-gradient(#0d1828ed,#08111aeb),url(rovant.png) center/cover;z-index:11000}
+.layout-bar {position:relative;margin:6px auto;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;width:fit-content;gap:8px;padding:6px;background:#101925ef;border:1px solid #e4b66055;border-radius:8px;color:white;font:14px system-ui}
+.layout-bar button {padding:7px 12px;background:#324355;color:white;border-radius:5px;border:none}
+.layout-bar #pad-save,.pad-preview.chosen {background:#f7c061;color:#141927}
+#pad-size {vertical-align:middle;accent-color:#ffcb65;width:min(25vw,160px)}
+.pad-preview {font:bold 11px system-ui;cursor:grab}
+.context-btn[style*="fixed"] {padding:0;font-size:11px;overflow:hidden;border-radius:50%}
+#modal-settings {z-index:65}
+.modal {background:radial-gradient(ellipse at 50% 20%,#142036aa,#04070de8)}
+.modal-card,.end-card,#bag-panel {
+  border-radius:10px;border:1px solid #b48c4c99;border-top:3px solid #e1b566;
+  background:linear-gradient(130deg,#1c293a,#0c1420 60%,#111a27);
+  box-shadow:0 22px 60px #0009;
+}
+.modal-card {touch-action:pan-y;overscroll-behavior:contain}
+.modal-header h2,.modal-card h2 {color:#ffe4ad;font:800 21px system-ui}
+.modal-card .royal-btn,.end-card button {border-radius:5px;font:bold 15px system-ui}
+.setting-tabs {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:12px 0}
+.setting-tabs button {background:#0a111d;color:#ced9e6;border:0;border-bottom:2px solid #455160;padding:10px 0;font:700 14px system-ui}
+.setting-tabs .chosen {background:#f7cc77;color:#201707;border-color:#ffe9c3}
+.settings-list .setting-item {display:flex;align-items:center;gap:10px;border-bottom:1px solid #ffffff16;min-height:48px;font:15px system-ui}
+.setting-item input {accent-color:#ffc471;touch-action:none}
+.setting-item input[type=range]{margin-right:auto;width:40%;direction:ltr}
+.setting-item output {color:#ffd384;min-width:30px;font-variant-numeric:tabular-nums}
+.settings-list small{color:#b9cad9}
+.settings-list button {margin-top:10px}
+#victory {position:fixed;inset:0;z-index:28;pointer-events:none;overflow:hidden}
+.winner {position:absolute;top:11%;width:100%;text-align:center;display:grid;gap:2px;background:linear-gradient(90deg,transparent,#10192ced 45%,#10192ced 55%,transparent);padding:12px;animation:win-in .55s ease-out}
+.winner strong {color:#ffe29b;font:italic 1000 clamp(20px,5vw,62px) system-ui;text-shadow:0 2px 10px #de8c4280}
+.winner small {letter-spacing:4px;color:#fff5df;direction:ltr}
+#skip-win {pointer-events:auto;position:absolute;bottom:7%;left:50%;transform:translateX(-50%);padding:9px 18px;border:1px solid #cba76c;border-radius:6px;background:#090f1ad9;color:white;font:14px system-ui}
+#victory i {position:absolute;top:-18px;width:5px;height:11px;background:#f7c86b;animation:win-fall 4s linear infinite}
+#victory i:nth-child(3n) {background:#f9eed7}
+@keyframes win-fall {to{transform:translate(4vw,108vh) rotateZ(670deg) rotateX(900deg)}}
+@keyframes win-in {from{opacity:0;transform:translateY(-18px)}}
+@media(prefers-reduced-motion:reduce){#victory i{display:none}}

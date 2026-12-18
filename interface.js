@@ -139,7 +139,7 @@ export class UIController {
       const rect = zone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      const maxR = 40;
+      const maxR = rect.width*.31;
       let dx = clientX - cx;
       let dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
@@ -288,7 +288,11 @@ export class UIController {
 
     // الحقيبة
     const bagList = document.getElementById('bag-items-list');
-    bagList.innerHTML = lootManager.bagLog.map(item => `<span class="bag-chip">${item}</span>`).join('');
+    const bag=lootManager.describe(player).join('|');
+    if(bagList.dataset.contents!==bag){
+      bagList.dataset.contents=bag;
+      bagList.innerHTML=bag.split('|').map(item=>`<span class="bag-chip">${item}</span>`).join('');
+    }
 
     // أزرار التفاعل القريبة
     const lootBtn = document.getElementById('btn-loot');
@@ -325,26 +329,38 @@ export class UIController {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
-    const scale = w / 440;
-
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0c192c';
-    ctx.fillRect(0, 0, w, h);
-
-    // الجزيرة
-    ctx.fillStyle = '#1e3522';
-    ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 210 * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    // الطرق
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
-    ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-    ctx.stroke();
-
+    const world=vehicle.world;
+    const scale=w/520;
+    const px=player.position.x,pz=player.position.z;
+    if(this.mapWorld!==world||this.mapRevision!==world.houseRevision){
+      this.mapWorld=world;this.mapRevision=world.houseRevision;
+      const map=document.createElement('canvas');
+      map.width=map.height=2048;
+      const pen=map.getContext('2d');
+      pen.translate(1024,1024);pen.scale(.256,.256);
+      pen.fillStyle='#334b39';
+      for(const polygon of world.outlines){
+        pen.beginPath();
+        for(const [x,z] of polygon)pen.lineTo(x,z);
+        pen.closePath();pen.fill();
+      }
+      pen.fillStyle='#153a50';
+      for(const [x,z,rx,rz] of world.lakes){
+        pen.beginPath();pen.ellipse(x,z,rx,rz,0,0,Math.PI*2);pen.fill();
+      }
+      for(const r of [...world.streams,...world.roads]){
+        pen.strokeStyle=r.bridge?'#ffda98':r.width?'#b9b099':'#153a50';
+        pen.lineWidth=r.width||36;
+        pen.beginPath();pen.moveTo(r.ax,r.az);pen.lineTo(r.ax+r.dx*r.len,r.az+r.dz*r.len);pen.stroke();
+      }
+      pen.fillStyle='#d2c7a9';
+      for(const b of world.editBuildings)if(!b.deleted)pen.fillRect(b.x-b.width/2,b.z-b.depth/2,b.width,b.depth);
+      this.mapImage=map;
+    }
+    ctx.fillStyle='#153a50';ctx.fillRect(0,0,w,h);
+    ctx.drawImage(this.mapImage,(px+3740)*.256,(pz+3740)*.256,520*.256,520*.256,0,0,w,h);
+    ctx.save();
+    ctx.translate(-px*scale,-pz*scale);
     // الدائرة الزرقاء (المنطقة الآمنة)
     ctx.strokeStyle = '#3b82f6';
     ctx.lineWidth = 2;
@@ -376,19 +392,19 @@ export class UIController {
     });
 
     // اللاعب
-    const px = w / 2 + player.position.x * scale;
-    const pz = h / 2 + player.position.z * scale;
+    ctx.restore();
+    const markerX=w/2,markerZ=h/2;
     ctx.fillStyle = '#ffe07d';
     ctx.beginPath();
-    ctx.arc(px, pz, 4, 0, Math.PI * 2);
+    ctx.arc(markerX, markerZ, 4, 0, Math.PI * 2);
     ctx.fill();
 
     // مؤشر اتجاه النظر
     ctx.strokeStyle = '#ffe07d';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(px, pz);
-    ctx.lineTo(px - Math.sin(player.yaw) * 10, pz - Math.cos(player.yaw) * 10);
+    ctx.moveTo(markerX, markerZ);
+    ctx.lineTo(markerX - Math.sin(player.yaw) * 10, markerZ - Math.cos(player.yaw) * 10);
     ctx.stroke();
   }
 }

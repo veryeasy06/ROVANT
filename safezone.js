@@ -5,15 +5,15 @@ export class SafeZone {
   constructor(scene) {
     this.scene = scene;
 
-    this.islandRadius = 1050;
+    this.islandRadius = 4150;
 
     this.stages = [
-      { radius: 1050, wait: 90, shrink: 90, damage: 1 },
-      { radius: 850, wait: 75, shrink: 75, damage: 2 },
-      { radius: 600, wait: 60, shrink: 60, damage: 3 },
-      { radius: 400, wait: 45, shrink: 45, damage: 5 },
-      { radius: 250, wait: 35, shrink: 35, damage: 8 },
-      { radius: 120, wait: 25, shrink: 30, damage: 12 },
+      { radius: 4150, wait: 90, shrink: 90, damage: 1 },
+      { radius: 3100, wait: 75, shrink: 75, damage: 2 },
+      { radius: 2150, wait: 60, shrink: 60, damage: 3 },
+      { radius: 1300, wait: 45, shrink: 45, damage: 5 },
+      { radius: 680, wait: 35, shrink: 35, damage: 8 },
+      { radius: 240, wait: 25, shrink: 30, damage: 12 },
       { radius: 40, wait: 0, shrink: 0, damage: 20 }
     ];
 
@@ -143,7 +143,7 @@ export class SafeZone {
     const angle = Math.random() * Math.PI * 2;
 
     const offset =
-      Math.sqrt(Math.random()) * maxOffset * 0.8;
+      Math.sqrt(Math.random()) * maxOffset * (this.radius>600?.11:.55);
 
     const x =
       this.center.x + Math.cos(angle) * offset;

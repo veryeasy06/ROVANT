@@ -77,8 +77,9 @@ export function buildCharacterRig(charConfig, castShadow = true) {
     roughness: 0.7
   });
 
+  const oval=(w,h,d)=>new THREE.SphereGeometry(1,14,10).scale(w/2,h/2,d/2);
   const torso = new THREE.Mesh(
-    new THREE.BoxGeometry(0.62, 0.78, 0.34),
+    oval(0.62, 0.78, 0.34),
     bodyMat
   );
   torso.position.y = 1.18;
@@ -86,7 +87,7 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   root.add(torso);
 
   const vest = new THREE.Mesh(
-    new THREE.BoxGeometry(0.66, 0.48, 0.38),
+    oval(0.66, 0.48, 0.38),
     accentMat
   );
   vest.position.y = 1.24;
@@ -97,14 +98,14 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   headGroup.position.y = 1.78;
 
   const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.42, 0.4),
+    oval(0.4, 0.42, 0.4),
     skinMat
   );
   head.castShadow = castShadow;
   headGroup.add(head);
 
   const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.11, 0.12),
+    oval(0.42, 0.11, 0.12),
     accentMat
   );
   visor.position.set(0, 0.04, -0.17);
@@ -119,24 +120,35 @@ export function buildCharacterRig(charConfig, castShadow = true) {
     headGroup.add(crown);
   }
 
+  const cap=new THREE.Mesh(new THREE.SphereGeometry(.215,16,8,0,Math.PI*2,0,1.42),darkMat);
+  cap.position.y=.055;headGroup.add(cap);
+  const mask=new THREE.Mesh(oval(.32,.23,.22),darkMat);
+  mask.position.set(0,-.08,-.096);headGroup.add(mask);
+  for(const side of [-1,1]){
+    const strap=new THREE.Mesh(new THREE.CapsuleGeometry(.035,.38,3,8),darkMat);
+    strap.position.set(.155*side,.075,-.142);strap.rotation.z=side*-.18;torso.add(strap);
+    const pouch=new THREE.Mesh(oval(.16,.19,.1),bodyMat);
+    pouch.position.set(.095*side,-.04,-.17);vest.add(pouch);
+  }
+  torso.attach(vest);
   root.add(headGroup);
 
   const leftLeg = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.78, 0.24),
+    new THREE.CapsuleGeometry(.118,.55,4,10),
     darkMat
   );
   leftLeg.position.set(-0.17, 0.4, 0);
   leftLeg.castShadow = castShadow;
 
   const rightLeg = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.78, 0.24),
+    new THREE.CapsuleGeometry(.118,.55,4,10),
     darkMat
   );
   rightLeg.position.set(0.17, 0.4, 0);
   rightLeg.castShadow = castShadow;
 
   const leftArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 0.68, 0.2),
+    new THREE.CapsuleGeometry(.097,.49,4,10),
     bodyMat
   );
   leftArm.position.set(-0.43, 1.18, -0.05);
@@ -146,7 +158,7 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   rightArm.position.set(0.43, 1.42, 0);
 
   const rightArmMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 0.64, 0.2),
+    new THREE.CapsuleGeometry(.097,.45,4,10),
     bodyMat
   );
   rightArmMesh.position.set(0, -0.26, -0.14);
@@ -158,6 +170,13 @@ export function buildCharacterRig(charConfig, castShadow = true) {
   weaponMount.position.set(-0.08, -0.35, -0.45);
   rightArm.add(weaponMount);
 
+  for(const leg of [leftLeg,rightLeg]){
+    leg.geometry.translate(0,-.32,0);leg.position.y+=.32;
+    const boot=new THREE.Mesh(oval(.235,.18,.36),darkMat);
+    boot.position.set(0,-.63,-.05);leg.add(boot);
+    const pad=new THREE.Mesh(oval(.2,.21,.10),bodyMat);
+    pad.position.set(0,-.31,-.095);leg.add(pad);
+  }
   root.add(leftLeg, rightLeg, leftArm, rightArm);
 
   return {
@@ -411,6 +430,7 @@ export class PlayerController {
     this.isCrouching = false;
     this.isSprinting = false;
     this.isAiming = false;
+    this.gear={bag:0,helmet:0,armor:0,scope:0,mag:0};
     this.inVehicle = false;
     this.alive = true;
 
@@ -437,7 +457,10 @@ export class PlayerController {
 
   get currentWeaponSpec() {
     const st = this.currentWeaponState;
-    return st ? WEAPON_CATALOG[st.id] : null;
+    if(!st)return null;
+    const spec=WEAPON_CATALOG[st.id];
+    if(!this.gear.mag)return spec;
+    return {...spec,magSize:Math.ceil(spec.magSize*1.3)};
   }
 
   equipMesh() {
@@ -454,12 +477,12 @@ export class PlayerController {
     const st = this.currentWeaponState;
 
     if (st) {
-      const mesh = createWeaponMesh(st.id);
+      const mesh = createWeaponMesh(st.id,this.gear.scope);
 
       this.rig.weaponMount.add(mesh);
       this.weaponMesh = mesh;
 
-      const fpMesh = createWeaponMesh(st.id);
+      const fpMesh = createWeaponMesh(st.id,this.gear.scope);
 
       fpMesh.scale.setScalar(1.35);
       fpMesh.position.set(0, 0, 0);
@@ -544,7 +567,7 @@ export class PlayerController {
   takeDamage(amount) {
     if (!this.alive || this.adminGod) return;
 
-    let rem = amount;
+    let rem = amount*(1-.055*this.gear.armor-.035*this.gear.helmet);
 
     if (this.shield > 0) {
       const absorbed = Math.min(this.shield, rem * 0.7);
@@ -674,9 +697,13 @@ export class PlayerController {
     this.rig.torso.position.y = 1.18 + crouchOffset;
     this.rig.headGroup.position.y = 1.78 + crouchOffset;
 
-    if (isMoving) {
+    this.stride=THREE.MathUtils.damp(this.stride||0,isMoving?1:0,12,dt);
+    const bob=this.stride*Math.abs(Math.sin(this.animTime))*(this.isAiming?.009:.035);
+    this.rig.torso.position.y+=bob;this.rig.headGroup.position.y+=bob;
+    this.rig.torso.rotation.y=Math.cos(this.animTime)*.09*this.stride;
+    if (this.stride>.01) {
       const swing = Math.sin(this.animTime) *
-        (this.isSprinting ? 0.75 : 0.45);
+        (this.isSprinting ? 0.65 : 0.38)*this.stride;
 
       this.rig.leftLeg.rotation.x = swing;
       this.rig.rightLeg.rotation.x = -swing;
