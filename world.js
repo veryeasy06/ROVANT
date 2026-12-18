@@ -128,7 +128,7 @@ export class IslandWorld {
     this.scene.add(fill);
   }
 
-  getTerrainHeight(x, z, feet = -Infinity) {
+  getTerrainHeight(x, z, feet = -Infinity, step = .38) {
     let h = this.renderedHeight(x,z);
     for (const b of this.bridges) {
       const t = ((x-b.ax)*b.dx+(z-b.az)*b.dz)/b.len;
@@ -145,9 +145,20 @@ export class IslandWorld {
     }
     for(const f of this.nearby(this.surfaceGrid,x,z,x,z,this.upperSurfaces)){
       const dx=x-f.x,dz=z-f.z,u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
-      if(u<f.u0||u>f.u1||v<f.v0||v>f.v1)continue;
+      if(u<f.u0-.0001||u>f.u1+.0001||v<f.v0-.0001||v>f.v1+.0001)continue;
       const y=f.y+(f.rise||0)*(f.v1-v)/(f.v1-f.v0);
-      if(y<=feet+.38 || (feet===-Infinity && f.groundEntry))h=Math.max(h,y);
+      if(y<=feet+step || (feet===-Infinity && f.groundEntry))h=Math.max(h,y);
+    }
+    return h;
+  }
+
+  playerSupport(x,z,feet,step=0){
+    let h=this.getTerrainHeight(x,z,feet,step);
+    const limit=feet+step;
+    for(const c of this.nearby(this.colliderGrid,x-.15,z-.15,x+.15,z+.15,this.colliders)){
+      if(!c.walkTop || !Number.isFinite(c.maxY) || c.maxY>limit+.001)continue;
+      if(x<c.minX-.12||x>c.maxX+.12||z<c.minZ-.12||z>c.maxZ+.12)continue;
+      h=Math.max(h,c.maxY);
     }
     return h;
   }
@@ -966,7 +977,7 @@ export class IslandWorld {
       const mesh=this.createBuildingPart(group,lx,y,lz,w,h,d,m);
       if(solid){const c=Math.cos(rotation),sn=Math.sin(rotation),wx=x+lx*c+lz*sn,wz=z-lx*sn+lz*c;
         const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2,hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
-        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2});}
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2,walkTop:h<=1.1 && w>=.45 && d>=.4});}
       return mesh;
     };
     part(0,-.08,0,width,.16,depth,wood);
@@ -1019,7 +1030,7 @@ export class IslandWorld {
     const front=depth/2, porchW=3.6, porchEnd=front+1.55;
     const worldAt=(u,v)=>[x+u*Math.cos(rotation)+v*Math.sin(rotation),z-u*Math.sin(rotation)+v*Math.cos(rotation)];
     const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.renderedHeight(wx,wz)-baseY;};
-    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
+    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;this.colliders[this.colliders.length-1].stepPlatform=true;};
     platform(front,porchEnd,0,porchW);
     const end=porchEnd+2.1;
     const low=Math.min(0,Math.max(...[-1.6,0,1.6].map(u=>groundAt(u,end)))+.06);
@@ -1176,8 +1187,8 @@ export class IslandWorld {
     mesh.setMatrixAt(i,this.dummy.matrix);if(color)mesh.setColorAt(i,color);mesh.count++;
   }
 
-  natureObstacle(x,y,z,r,h){
-    this.colliders.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,minY:y,maxY:y+h,height:h,nature:true});
+  natureObstacle(x,y,z,r,h,walkTop=false){
+    this.colliders.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,minY:y,maxY:y+h,height:h,nature:true,walkTop});
   }
 
   natureClear(x,z,r){
@@ -1227,7 +1238,7 @@ export class IslandWorld {
       if(!this.natureClear(x,z,r+1))continue;
       const col=new THREE.Color().setHSL(.10,.08,this.randomRange(.32,.57));
       this.natureInstance(rocks,x,y+sy*.35,z,sx,sy,sz,0,this.random()*6.28,0,col);
-      if(size>=1.1)this.natureObstacle(x,y-sy,z,r,sy*2.2);k++;
+      if(size>=1.1)this.natureObstacle(x,y-sy,z,r,sy*2.2,true);k++;
     }
   }
 
@@ -1291,7 +1302,7 @@ export class IslandWorld {
     return limit;
   }
 
-  resolveCollisions(pos, radius = 0.5) {
+  resolveCollisions(pos, radius = 0.5, playerStep = 0, bodyHeight = 1.8) {
     const distance = Math.sqrt(pos.x * pos.x + pos.z * pos.z);
     const maxRadius = this.islandRadius - 8 - radius;
 
@@ -1311,7 +1322,8 @@ export class IslandWorld {
       if(along>0&&along<b.len&&Math.abs(across)<b.width/2+radius&&Math.abs(pos.y-THREE.MathUtils.lerp(b.y0,b.y1,along/b.len))<2){const limit=b.width/2-.5-radius;const push=THREE.MathUtils.clamp(across,-limit,limit)-across;pos.x+=b.dz*push;pos.z-=b.dx*push;}}
     for (const c of this.nearby(this.colliderGrid,pos.x-radius-2,pos.z-radius-2,pos.x+radius+2,pos.z+radius+2,this.colliders)) {
       if(c.rayOnly) continue;
-      if(Number.isFinite(c.minY)&&(pos.y+1.8<=c.minY||pos.y>=c.maxY-.03))continue;
+      if(playerStep>0 && c.stepPlatform && c.maxY<=pos.y+playerStep+.001)continue;
+      if(Number.isFinite(c.minY)&&(pos.y+bodyHeight<=c.minY||pos.y>=c.maxY-.03))continue;
       if(pos.x+radius<c.minX||pos.x-radius>c.maxX||pos.z+radius<c.minZ||pos.z-radius>c.maxZ)continue;
       const closestX = THREE.MathUtils.clamp(
         pos.x, c.minX, c.maxX
