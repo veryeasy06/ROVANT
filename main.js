@@ -270,6 +270,30 @@ class ROVANTGame {
   }
 
   clearScene() {
+    // Streamed-out meshes still own GPU buffers. Release each shared resource once.
+    const resources = new Set();
+    const collect = obj => {
+      if (obj.geometry) resources.add(obj.geometry);
+      if (obj.isInstancedMesh) resources.add(obj);
+      if (obj.shadow) resources.add(obj.shadow);
+      if (!obj.material) return;
+      for (const mat of [obj.material].flat()) {
+        if (resources.has(mat)) continue;
+        resources.add(mat);
+        for (const value of Object.values(mat)) {
+          if (value?.isTexture) resources.add(value);
+        }
+      }
+    };
+    for (const entry of this.world?.streamEntries || []) {
+      if (!entry.obj.parent) entry.obj.traverse(collect);
+    }
+    for (const child of this.scene.children) {
+      if (child !== this.camera) child.traverse(collect);
+    }
+    for (const resource of resources) resource.dispose();
+    this.world = null;
+    this.lobbyRig = null;
     for (const child of [...this.scene.children]) {
       if (child !== this.camera) {
         this.scene.remove(child);
