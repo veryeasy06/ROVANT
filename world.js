@@ -145,7 +145,7 @@ export class IslandWorld {
     }
     for(const f of this.nearby(this.surfaceGrid,x,z,x,z,this.upperSurfaces)){
       const dx=x-f.x,dz=z-f.z,u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
-      if(u<f.u0-.0001||u>f.u1+.0001||v<f.v0-.0001||v>f.v1+.0001)continue;
+      if(u<f.u0-.08||u>f.u1+.08||v<f.v0-.08||v>f.v1+.08)continue;
       const y=f.y+(f.rise||0)*(f.v1-v)/(f.v1-f.v0);
       if(y<=feet+step || (feet===-Infinity && f.groundEntry))h=Math.max(h,y);
     }
@@ -982,19 +982,34 @@ export class IslandWorld {
     };
     part(0,-.08,0,width,.16,depth,wood);
     this.floors.push({x,z,w:width,d:depth,r:rotation,y:baseY});
-    part(0,H/2,-depth/2,width,H,wall,materials.body,true);
-    for(const side of [-1,1]){
-      part(side*width/2,H/2,0,wall,H,depth,materials.body,true);
-      part(side*(width+door)/4,H/2,depth/2,(width-door)/2,H,wall,materials.body,true);
-      for(const zz of [-depth/2,depth/2])part(side*(width/2-.12),H/2,zz,.32,H,.36,wood);
-      part(side*(door/2+.14),1.5,depth/2+.19,.25,3,.32,wood);
+    // Real window apertures, with a solid glass pane and trim on both faces.
+    const facade=(axis,side,span,centers,ww,doorway=false)=>{
+      const emit=(a,b,lo,hi,m=materials.body)=>{
+        if(b-a<.001||hi-lo<.001)return;
+        if(axis==='x')part((a+b)/2,(lo+hi)/2,side*depth/2,b-a,hi-lo,wall,m,true);
+        else part(side*width/2,(lo+hi)/2,(a+b)/2,wall,hi-lo,b-a,m,true);
+      };
       for(let f=0;f<(two?2:1);f++){
-        for(const zz of [-depth*.25,depth*.25])this.addWindow(group,side*(width/2+.19),f*level+2,zz,1.6,1.4,side*Math.PI/2,materials);
-        for(const zz of [-1,1])this.addWindow(group,side*width*.29,f*level+2,zz*(depth/2+.19),1.65,1.4,zz===1?0:Math.PI,materials);
+        const lo=f*level,hi=lo+level, holes=centers.map(c=>({a:c-ww/2,b:c+ww/2,l:lo+1.3,h:lo+2.7,window:true}));
+        if(doorway&&f===0)holes.push({a:-door/2,b:door/2,l:0,h:3});
+        holes.sort((a,b)=>a.a-b.a);let cursor=-span/2;
+        for(const o of holes){emit(cursor,o.a,lo,hi);emit(o.a,o.b,lo,o.l);emit(o.a,o.b,o.h,hi);cursor=o.b;
+          if(!o.window)continue;
+          const c=(o.a+o.b)/2,cy=(o.l+o.h)/2;
+          const pane=materials.glass;
+          if(axis==='x')part(c,cy,side*depth/2,ww,1.4,.08,pane,true);
+          else part(side*width/2,cy,c,.08,1.4,ww,pane,true);
+          for(const face of [-1,1]){
+            const fixed=side*(axis==='x'?depth:width)/2+face*.19;
+            const trim=(u,y,a,b)=>axis==='x'?part(u,y,fixed,a,b,.12,wood):part(fixed,y,u,.12,b,a,wood);
+            trim(c,cy-.75,ww+.2,.12);trim(c,cy+.75,ww+.2,.12);trim(c-ww/2,cy,.12,1.5);trim(c+ww/2,cy,.12,1.5);trim(c,cy,.07,1.4);
+          }
+        }emit(cursor,span/2,lo,hi);
       }
-    }
-    part(0,(H+3)/2,depth/2,door,H-3,wall,materials.body,true);
-    
+    };
+    facade('x',-1,width,[-width*.29,width*.29],1.65);
+    facade('x',1,width,[-width*.29,width*.29],1.65,true);
+    for(const side of [-1,1])facade('z',side,depth,[-depth*.25,depth*.25],1.6);
     part(0,3.05,depth/2+.22,door+.5,.24,.4,wood);
     
     part(0,H+.12,0,width+.5,.24,depth+.5,wood);
@@ -1015,9 +1030,9 @@ export class IslandWorld {
     for(const side of [-1,1]){part(side*1.85,1.5,depth/2+1.85,.22,3,.22,wood);part(side*width*.29,1.1,depth/2+.38,1.8,.35,.55,wood);part(side*width*.29,1.36,depth/2+.38,1.65,.25,.45,green);}
     // Furniture arranged around a clear central aisle.
     const bx=-width/2+1.35,bz=-depth/2+1.65;
-    part(bx,.28,bz,1.8,.56,2.4,wood,true);part(bx,.65,bz,1.7,.2,2.25,linen);part(bx,.79,bz-.72,1.5,.18,.55,linen);part(bx,.8,bz+.38,1.72,.12,1.3,green);
+    part(bx,.28,bz,1.8,.56,2.4,wood,true);part(bx,.65,bz,1.7,.2,2.25,linen,true);part(bx,.79,bz-.72,1.5,.18,.55,linen);part(bx,.8,bz+.38,1.72,.12,1.3,green,true);
     if(!two)part(width/2-.7,1.1,-depth/2+1.5,1.05,2.2,2.4,wood,true);
-    if(!two)part(width/2-.72,.48,depth*.15,1.15,.96,2.5,wood,true);if(!two)part(width/2-.72,1.01,depth*.15,1.25,.12,2.6,stone);
+    if(!two)part(width/2-.72,.48,depth*.15,1.15,.96,2.5,wood,true);if(!two)part(width/2-.72,1.01,depth*.15,1.25,.12,2.6,stone,true);
     const tx=-width*.26,tz=depth*.12;
     part(tx,.78,tz,1.55,.16,1.15,wood,true);
     for(const sx of [-1,1])for(const sz of [-1,1])part(tx+sx*.62,.35,tz+sz*.43,.12,.7,.12,wood,true);
@@ -1030,7 +1045,7 @@ export class IslandWorld {
     const front=depth/2, porchW=3.6, porchEnd=front+1.55;
     const worldAt=(u,v)=>[x+u*Math.cos(rotation)+v*Math.sin(rotation),z-u*Math.sin(rotation)+v*Math.cos(rotation)];
     const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.renderedHeight(wx,wz)-baseY;};
-    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;this.colliders[this.colliders.length-1].stepPlatform=true;};
+    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
     platform(front,porchEnd,0,porchW);
     const end=porchEnd+2.1;
     const low=Math.min(0,Math.max(...[-1.6,0,1.6].map(u=>groundAt(u,end)))+.06);
@@ -1082,7 +1097,7 @@ export class IslandWorld {
       const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
       part(u0-.12,level+.5,(v0+v1)/2,.12,1,v1-v0,wood,true);
       part(-width*.3,level+.28,-depth*.28,1.8,.56,2.4,wood,true);
-      part(-width*.3,level+.65,-depth*.28,1.7,.2,2.25,linen);
+      part(-width*.3,level+.65,-depth*.28,1.7,.2,2.25,linen,true);
       part(-width*.3,level+.8,-depth*.35,1.5,.18,.55,white);
       part(-width*.35,level+1.1,depth*.3,1.1,2.2,2.0,wood,true);
       part(0,level+.025,0,2.2,.05,3,green);
@@ -1296,6 +1311,17 @@ export class IslandWorld {
     }
   }
 
+  playerBlocked(x,z,y,radius,body,step=0){
+    if(Math.hypot(x,z)>this.islandRadius-8-radius)return true;
+    for(const [cx,cz,rx,rz,seed,kind] of this.islands)if(kind===2&&Math.hypot(x-cx,z-cz)<Math.max(rx,rz)*1.25+radius)return true;
+    for(const c of this.nearby(this.colliderGrid,x-radius,z-radius,x+radius,z+radius,this.colliders)){
+      if(c.rayOnly&&!c.ceiling)continue;
+      if(y+body<=c.minY+.005||y>=c.maxY-.008)continue;
+      if(c.walkTop&&c.maxY<=y+step+.005)continue;
+      const dx=x-THREE.MathUtils.clamp(x,c.minX,c.maxX),dz=z-THREE.MathUtils.clamp(z,c.minZ,c.maxZ);
+      if(dx*dx+dz*dz<radius*radius)return true;
+    }return false;
+  }
   ceilingHeight(x,z,feet,head){
     let limit=Infinity;
     for(const c of this.nearby(this.colliderGrid,x,z,x,z,this.colliders)){if(!c.ceiling)continue;if(x<c.minX||x>c.maxX||z<c.minZ||z>c.maxZ)continue;if(feet<c.minY&&head<=c.minY+.06)limit=Math.min(limit,c.minY);}
