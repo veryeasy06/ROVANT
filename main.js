@@ -130,8 +130,94 @@ class ROVANTGame {
       onToggleVehicle: () => this.toggleVehicle()
     });
 
+    this.admin = false;
+    this.adminFly = false;
+    this.adminFree = false;
+    this.adminBots = false;
+    this.adminZone = false;
+    this.adminNoclip = true;
+    this.adminSpeed = 45;
+    this.adminPanel = document.createElement('div');
+    Object.assign(this.adminPanel.style, {position:'fixed',top:'12px',left:'12px',zIndex:'9999',background:'#111d',color:'#fff',padding:'10px',font:'13px monospace',whiteSpace:'pre-line',pointerEvents:'none',display:'none'});
+    document.body.appendChild(this.adminPanel);
     this.bindGlobalControls();
     this.simulateBoot();
+  }
+
+  resetAdmin() {
+    if(this.player) this.player.adminGod = false;
+    this.admin = this.adminFly = this.adminFree = false;
+    this.adminPanel.style.display = 'none';
+    this.camera.far = 3000;
+    this.camera.updateProjectionMatrix();
+  }
+
+  adminKey(code) {
+    const p = this.player;
+    if(code === 'F8') {
+      if(this.admin) { this.stopAdminFlight(); this.resetAdmin(); }
+      else {
+        if(p.inVehicle) this.vehicle.exit(p);
+        this.admin = true; p.adminGod = true;
+        this.adminBots = false; this.adminZone = false;
+        this.adminNoclip = true;
+        this.camera.far = 12000; this.camera.updateProjectionMatrix();
+        this.adminPanel.style.display = 'block';
+      }
+      return;
+    }
+    if(!this.admin) return;
+    if(code === 'F9' || code === 'F7') {
+      if(p.inVehicle) this.vehicle.exit(p);
+      const free = code === 'F7';
+      if(this.adminFly && this.adminFree === free) this.stopAdminFlight();
+      else {
+        if(this.adminFly) this.stopAdminFlight();
+        this.adminFly = true; this.adminFree = free;
+        this.adminPosition = p.position.clone().add(new THREE.Vector3(0,3,0));
+        p.velocity.set(0,0,0); this.isFiring = false;
+      }
+    }
+    if(code === 'F10') this.adminNoclip = !this.adminNoclip;
+    if(code === 'F6') this.adminBots = !this.adminBots;
+    if(code === 'F4') this.adminZone = !this.adminZone;
+    if(code === 'Equal') this.adminSpeed = Math.min(250,this.adminSpeed+15);
+    if(code === 'Minus') this.adminSpeed = Math.max(5,this.adminSpeed-15);
+  }
+
+  stopAdminFlight() {
+    if(!this.adminFly) return;
+    const p = this.player;
+    if(!this.adminFree) {
+      // Return to the safe takeoff position, never land inside a roof or wall.
+      p.position.copy(this.adminTakeoff || p.position);
+      p.rig.root.position.copy(p.position);
+    }
+    p.velocity.set(0,0,0);
+    this.adminFly = this.adminFree = false;
+    this.adminTakeoff = null;
+    this.updatePlayerVisibility();
+  }
+
+  updateAdminFlight(dt, input) {
+    const p = this.player;
+    if(!this.adminTakeoff) this.adminTakeoff = p.position.clone();
+    const pos = this.adminPosition;
+    const dir = new THREE.Vector3(-Math.sin(p.yaw)*input.y+Math.cos(p.yaw)*input.x, (this.keys.Space?1:0)-(this.keys.ControlLeft||this.keys.ControlRight?1:0), -Math.cos(p.yaw)*input.y-Math.sin(p.yaw)*input.x);
+    if(dir.lengthSq()>1) dir.normalize();
+    const delta = dir.multiplyScalar(dt*this.adminSpeed*(this.keys.ShiftLeft||this.keys.ShiftRight?3:1));
+    const count = Math.max(1,Math.ceil(delta.length()/.2));
+    for(let i=0;i<count;i++) {
+      const next=pos.clone().addScaledVector(delta,1/count);
+      next.x=THREE.MathUtils.clamp(next.x,-3950,3950);
+      next.z=THREE.MathUtils.clamp(next.z,-3950,3950);
+      next.y=THREE.MathUtils.clamp(next.y,-5,2500);
+      if(this.adminNoclip || (next.y>=this.world.getTerrainHeight(next.x,next.z,next.y) && !this.world.playerBlocked(next.x,next.z,next.y,.34,1.8,0,pos.x,pos.z))) pos.copy(next);
+    }
+    if(!this.adminFree) {p.position.copy(pos);p.rig.root.position.copy(pos);}
+    p.rig.root.visible=false; p.firstPersonRig.visible=false;
+    this.camera.position.copy(pos).add(new THREE.Vector3(0,1.6,0));
+    this.camera.lookAt(this.camera.position.clone().add(new THREE.Vector3(-Math.sin(p.yaw)*Math.cos(p.pitch),-Math.sin(p.pitch),-Math.cos(p.yaw)*Math.cos(p.pitch))));
   }
 
   updateCameraButton() {
@@ -185,6 +271,7 @@ class ROVANTGame {
   }
 
   enterLobby() {
+    this.resetAdmin();
     this.clearFirstPersonRig();
 
     this.mode = 'lobby';
@@ -231,6 +318,7 @@ class ROVANTGame {
   }
 
   startBattle() {
+    this.resetAdmin();
     if (window.lockGameLandscape) {
       window.lockGameLandscape();
     }
@@ -331,6 +419,10 @@ class ROVANTGame {
 
       if (this.mode !== 'battle' || !this.player) return;
 
+      if (['F4','F6','F7','F8','F9','F10'].includes(e.code) || (this.admin && ['Equal','Minus'].includes(e.code))) {
+        e.preventDefault(); if(!e.repeat) this.adminKey(e.code); return;
+      }
+      if(this.adminFly && ['Space','ControlLeft','ControlRight','KeyE','KeyV','KeyC'].includes(e.code)) {e.preventDefault();return;}
       if (e.code === 'Space') this.player.jump();
       if (e.code === 'KeyR') this.player.startReload(this.sound);
       if (e.code === 'KeyQ') this.player.swapWeapon();
@@ -341,6 +433,7 @@ class ROVANTGame {
       if (e.code === 'KeyV') this.toggleCamera();
     });
 
+    window.addEventListener('blur', () => { this.keys = {}; this.isFiring = false; });
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
     });
@@ -382,8 +475,8 @@ class ROVANTGame {
 
     this.player.pitch = THREE.MathUtils.clamp(
       this.player.pitch + dy * factor,
-      -0.45,
-      0.72
+      this.adminFly ? -1.55 : -0.45,
+      this.adminFly ? 1.55 : 0.72
     );
   }
 
@@ -399,7 +492,7 @@ class ROVANTGame {
   }
 
   toggleVehicle() {
-    if (!this.player || !this.vehicle) return;
+    if (!this.player || !this.vehicle || this.adminFly) return;
 
     if (this.player.inVehicle) {
       this.vehicle.exit(this.player);
@@ -645,6 +738,7 @@ class ROVANTGame {
   endMatch(won) {
     if (this.mode === 'ended') return;
 
+    this.resetAdmin();
     this.mode = 'ended';
     this.isFiring = false;
 
@@ -711,20 +805,25 @@ class ROVANTGame {
       if (this.keys['KeyD'] || this.keys['ArrowRight']) kbInput.x = 1;
       if (this.keys['ShiftLeft']) this.player.isSprinting = true;
 
-      this.player.update(dt, kbInput, this.world, this.sound);
+      if(this.admin) {
+        this.player.hp=this.player.maxHp; this.player.shield=this.player.maxShield;
+        for(const st of this.player.slots) if(st) {st.ammo=WEAPON_CATALOG[st.id].magSize;st.reserve=999;}
+      }
+      if(this.adminFly) this.updateAdminFlight(dt,kbInput);
+      else this.player.update(dt, kbInput, this.world, this.sound);
       this.vehicle.update(dt, kbInput);
-      this.safeZone.update(dt);
+      if(!this.admin || this.adminZone) this.safeZone.update(dt);
       this.lootManager.update(dt);
 
       if (this.safeZone.isOutside(this.player.position)) {
         this.player.takeDamage(this.safeZone.damagePerSec * dt);
       }
 
-      if (this.isFiring) {
+      if (this.isFiring && !this.adminFly) {
         this.firePlayerWeapon();
       }
 
-      this.enemyManager.update(
+      if(!this.admin || this.adminBots) this.enemyManager.update(
         dt,
         this.player,
         this.safeZone,
@@ -760,7 +859,11 @@ class ROVANTGame {
         }
       }
 
-      this.updateCamera(dt);
+      if(!this.adminFly) this.updateCamera(dt);
+      if(this.admin) {
+        const a=this.adminFly?this.adminPosition:this.player.position;
+        this.adminPanel.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
+      }
 
       const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
       const aliveCount = aliveBots + (this.player.alive ? 1 : 0);
@@ -778,9 +881,9 @@ class ROVANTGame {
         vehicle: this.vehicle
       });
 
-      if (!this.player.alive) {
+      if (!this.admin && !this.player.alive) {
         this.endMatch(false);
-      } else if (aliveBots === 0) {
+      } else if (!this.admin && aliveBots === 0) {
         this.endMatch(true);
       }
     }
