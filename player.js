@@ -633,28 +633,29 @@ export class PlayerController {
     this.velocity.x = moveDir.x * speed;
     this.velocity.z = moveDir.z * speed;
 
-    const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(this.velocity.x,this.velocity.z)*dt/.16,dt/.0125)));
-    const body=this.isCrouching?1.25:1.8;
+    const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(this.velocity.x,this.velocity.z)*dt/.10,dt/.01)));
+    const body=this.isCrouching?1.25:1.8, radius=.34;
     for(let i=0;i<steps;i++){
       const t=dt/steps, oldY=this.position.y, grounded=this.isGrounded;
-      const step=grounded && this.velocity.y<=0 ? .38 : 0;
+      const step=grounded&&this.velocity.y<=0?.38:0;
       this.velocity.y-=24*t;
-      const nextY=oldY+this.velocity.y*t;
-      // Resolve horizontal motion at the actual airborne height, not the old floor.
-      this.position.y=Math.max(oldY,nextY);
-      this.position.x+=this.velocity.x*t;
-      this.position.z+=this.velocity.z*t;
-      world.resolveCollisions(this.position,.55,step,body);
-      this.position.y=nextY;
-      if(this.velocity.y>0 && world.ceilingHeight){
+      let nextY=oldY+this.velocity.y*t;
+      const y=Math.max(oldY,nextY);
+      const move=(axis,delta)=>{
+        const x=this.position.x+(axis==='x'?delta:0),z=this.position.z+(axis==='z'?delta:0);
+        if(!world.playerBlocked(x,z,y,radius,body,step))this.position[axis]+=delta;
+      };
+      move('x',this.velocity.x*t);move('z',this.velocity.z*t);
+      if(this.velocity.y>0){
         const ceiling=world.ceilingHeight(this.position.x,this.position.z,oldY,oldY+body);
-        if(this.position.y+body>ceiling){this.position.y=Math.max(oldY,ceiling-body);this.velocity.y=0;}
+        if(nextY+body>ceiling){nextY=Math.max(oldY,ceiling-body);this.velocity.y=0;}
       }
       this.isGrounded=false;
       if(this.velocity.y<=0){
-        const support=world.playerSupport(this.position.x,this.position.z,oldY,step);
-        if(this.position.y<=support+.001){this.position.y=support;this.velocity.y=0;this.isGrounded=true;}
+        const support=world.playerSupport(this.position.x,this.position.z,oldY,step+.025);
+        if(nextY<=support+.005){nextY=support;this.velocity.y=0;this.isGrounded=true;}
       }
+      this.position.y=nextY;
     }
 
     this.rig.root.position.copy(this.position);
