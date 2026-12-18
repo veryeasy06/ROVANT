@@ -26,7 +26,7 @@ export class IslandWorld {
       {type:'resort',x:2500,z:2350,w:180,d:140,y:10},
       {type:'farm',x:-480,z:1880,w:320,d:150,y:9},
       {type:'forest',x:-2650,z:650,w:150,d:140,y:10},
-      {type:'industry',x:750,z:450,w:280,d:180,y:12}
+      {type:'industry',x:750,z:450,w:300,d:220,y:12}
     ];
     this.bridges = [];
     this.floors = [];
@@ -38,8 +38,10 @@ export class IslandWorld {
     this.textures = this.createSurfaceTextures();
     this.setupLighting();
     this.planRoadNetwork();
+    this.planJunctions();
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
+    this.buildJunctions();
     this.buildZones();
     this.buildFacilities();
     this.batchBuildingParts();
@@ -302,7 +304,9 @@ export class IslandWorld {
       const w=1-this.smooth(r.width/2+9,r.width/2+32,p.d);
       if(w>0 && p.d<best){best=p.d;target=p.y-.12;weight=w;}
     }
-    return THREE.MathUtils.lerp(h,target,weight);
+    h=THREE.MathUtils.lerp(h,target,weight);
+    for(const j of this.junctions||[]){const d=Math.hypot(x-j.x,z-j.z);if(d<j.radius+12)h=THREE.MathUtils.lerp(j.y,h,this.smooth(j.radius,j.radius+12,d));}
+    return h;
   }
   planRoadNetwork(){
     this.roads=[];this.roadGrid=new Map();this.settlements=[];this.bridgePlans=[];
@@ -358,6 +362,48 @@ export class IslandWorld {
       }
     }
   }
+  planJunctions(){
+    this.junctions=[];
+    for(const c of this.settlements){
+      const {x,z}=c;
+      if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+30&&Math.abs(z-f.z)<f.d/2+30))continue;
+      const n=this.terrainNoise(x/120,z/120,177);
+      const round=c.urban||n>.57, radius=round?15:8;
+      if(this.naturalLandHeight(x,z)<5||this.lakes.some(([a,b,r,d])=>this.lakeDistance(x,z,a,b,r+radius+15,d+radius+15)<1.2))continue;
+      const y=this.landHeight(x,z);
+      this.junctions.push({x,z,y,radius,round,kind:round?(n<.62?'damaged':'modern'):(n>.5?'stone':'old')});
+    }
+  }
+  buildJunctions(){
+    const group=new THREE.Group();this.scene.add(group);
+    const mats=new Map();
+    const material=c=>{if(!mats.has(c))mats.set(c,new THREE.MeshStandardMaterial({color:c,roughness:.95}));return mats.get(c);};
+    const ring=(j,inner,outer,offset,mat,start=0,end=Math.PI*2)=>{
+      const p=[],uv=[],idx=[],n=Math.max(4,Math.ceil((end-start)*12));
+      for(let i=0;i<=n;i++){const a=start+(end-start)*i/n;for(const r of [inner,outer]){const x=j.x+Math.cos(a)*r,z=j.z+Math.sin(a)*r;p.push(x,this.renderedHeight(x,z)+offset,z);uv.push(x/5,z/5);}}
+      for(let i=0;i<n;i++){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3);}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.receiveShadow=true;group.add(m);
+    };
+    const paint=new THREE.MeshBasicMaterial({color:0xd3cbb4,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+    const curb=new THREE.MeshStandardMaterial({color:0x9c9789,side:THREE.DoubleSide,roughness:1});
+    const soil=new THREE.MeshStandardMaterial({color:0x777b50,side:THREE.DoubleSide,roughness:1});
+    for(const j of this.junctions){
+      const road=this.roadSurfaceMaterial(j.kind).clone();road.vertexColors=false;
+      ring(j,0,j.radius,.24,road);
+      if(j.round){
+        ring(j,0,4.2,.28,soil);ring(j,4.2,4.65,.35,curb);
+        for(let i=0;i<16;i++){if(j.kind==='damaged'&&i%3===0)continue;ring(j,9.2,9.38,.28,paint,i*Math.PI/8,i*Math.PI/8+.19);}
+        const y=this.renderedHeight(j.x,j.z);
+        const h=j.kind==='damaged'?1.05:1.8;
+        this.createBuildingPart(group,j.x,y+h/2,j.z,2.4,h,2.4,material(0x99958a));
+        this.colliders.push({minX:j.x-1.2,maxX:j.x+1.2,minZ:j.z-1.2,maxZ:j.z+1.2,minY:y,maxY:y+h,height:h,walkTop:true});
+        if(j.kind==='damaged')for(let i=0;i<5;i++){const a=i*2.4,r=2.5+i*.23,x=j.x+Math.cos(a)*r,z=j.z+Math.sin(a)*r;const m=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.15,z,.65,.3,.42,material(0x82796b),a);m.rotation.z=.2;}
+      }else if(j.kind==='old'){
+        for(let i=0;i<4;i++){const a=i*Math.PI/2;for(let k=-2;k<=2;k++){const x=j.x+Math.cos(a)*5.5-Math.sin(a)*k*.85,z=j.z+Math.sin(a)*5.5+Math.cos(a)*k*.85;const m=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.27,z,.38,.025,.65,paint,a);m.castShadow=false;}}
+      }
+    }
+  }
+
   buildTerrainAndWater() {
     const waterMat=new THREE.MeshStandardMaterial({color:0x197fa5,roughness:.32,metalness:.08});
     const water=new THREE.Mesh(new THREE.PlaneGeometry(8000,8000),waterMat);
@@ -441,7 +487,7 @@ export class IslandWorld {
 
   getRoadSegments() { return this.roads || []; }
 
-  isNearRoad(x,z,extra=0){return this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+extra);}
+  isNearRoad(x,z,extra=0){return (this.junctions||[]).some(j=>Math.hypot(x-j.x,z-j.z)<j.radius+extra)||this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+extra);}
   getRoadFacingRotation(x,z){return this.getRoadFacingRotationForBuilding(x,z,0,0);}
   getRoadFacingRotationForBuilding(x,z,width,depth){
     let best=Infinity,rotation=0;
@@ -450,67 +496,56 @@ export class IslandWorld {
       if(d<best){best=d;rotation=a;}
     }return rotation;
   }
-  addRoad(x, z, width, length, rotation = 0) {
-    const segments = Math.max(2, Math.ceil(length / 3));
-    const positions = [];
-    const indices = [];
-
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation);
-
-    for (let i = 0; i <= segments; i++) {
-      const along = -length / 2 + length * i / segments;
-
-      for (let side = 0; side <= 2; side++) {
-        const across = -width / 2 + width * side / 2;
-        const wx = x + across * cos + along * sin;
-        const wz = z - across * sin + along * cos;
-
-        positions.push(wx, this.getTerrainHeight(wx, wz) + 0.105, wz);
+  roadStyle(r) {
+    const x=r.ax+r.dx*r.len/2,z=r.az+r.dz*r.len/2;
+    const island=this.islands.slice(0,8).reduce((a,b)=>Math.hypot((x-b[0])/b[2],(z-b[1])/b[3])<Math.hypot((x-a[0])/a[2],(z-a[1])/a[3])?b:a);
+    const k=island[4], local=r.width<=8, n=this.terrainNoise(x/170,z/170,83);
+    if(k===1)return local?'concrete':'modern';
+    if(k===2||k===3||Math.hypot(x-750,z-450)<230)return 'concrete';
+    if(k===4)return 'damaged';
+    if(k===6||k===7)return local?'dirt':'gravel';
+    if(k===5)return local?'stone':'old';
+    if(local)return n>.55?'stone':n>.30?'dirt':'old';
+    return n>.76?'modern':n<.28?'damaged':'old';
+  }
+  roadSurfaceMaterial(kind) {
+    this.roadMaterials ||= new Map();
+    if(this.roadMaterials.has(kind))return this.roadMaterials.get(kind);
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+    const ctx=canvas.getContext('2d');let seed=1937;
+    const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    const palette={modern:[70,73,75],old:[91,88,83],damaged:[83,79,72],concrete:[139,136,125],dirt:[145,111,72],gravel:[126,119,103],stone:[119,116,106]};
+    const base=palette[kind],im=ctx.createImageData(256,256);
+    for(let i=0;i<im.data.length;i+=4){const n=(rand()-.5)*(kind==='gravel'?75:35);for(let j=0;j<3;j++)im.data[i+j]=base[j]+n;im.data[i+3]=255;}ctx.putImageData(im,0,0);
+    if(kind==='stone'){for(let y=0;y<256;y+=24)for(let x=-24;x<256;x+=32){const xx=x+(Math.floor(y/24)%2)*16;ctx.fillStyle=`rgba(210,200,178,${.08+rand()*.23})`;ctx.fillRect(xx+2,y+2,28,20);ctx.strokeStyle='#55534c';ctx.strokeRect(xx,y,32,24);}}
+    if(kind==='concrete'){ctx.strokeStyle='#77746d';ctx.lineWidth=2;ctx.strokeRect(0,0,128,128);ctx.strokeRect(128,128,128,128);ctx.strokeRect(128,0,128,128);ctx.strokeRect(0,128,128,128);}
+    if(kind==='old'||kind==='damaged'){for(let i=0;i<(kind==='damaged'?18:5);i++){let x=rand()*256,y=rand()*256;ctx.beginPath();ctx.moveTo(x,y);for(let j=0;j<5;j++){x+=(rand()-.5)*35;y+=(rand()-.5)*35;ctx.lineTo(x,y);}ctx.strokeStyle='#393632';ctx.lineWidth=.7+rand()*1.7;ctx.stroke();}if(kind==='damaged')for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(rand()*256,rand()*256,5+rand()*15,4+rand()*9,rand()*3,0,Math.PI*2);ctx.fillStyle='#51483c';ctx.fill();ctx.strokeStyle='#aaa08d';ctx.lineWidth=1.4;ctx.stroke();}}
+    if(kind==='gravel'||kind==='dirt'){for(let i=0;i<350;i++){ctx.fillStyle=rand()<.5?'#a79b81':'#756b58';ctx.globalAlpha=.35;ctx.fillRect(rand()*256,rand()*256,1+rand()*3,1+rand()*2);}ctx.globalAlpha=1;}
+    const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=this.quality==='low'?2:4;if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;
+    const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.98,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});this.roadMaterials.set(kind,mat);return mat;
+  }
+  addRoad(x,z,width,length,rotation=0,kind='old') {
+    const segments=Math.max(2,Math.ceil(length/2)),positions=[],indices=[],uv=[],colors=[];
+    const cos=Math.cos(rotation),sin=Math.sin(rotation),cols=8;
+    const rough=kind==='dirt'||kind==='gravel'||kind==='stone';
+    for(let i=0;i<=segments;i++){
+      const along=-length/2+length*i/segments;
+      for(let j=0;j<=cols;j++){
+        const f=j/cols*2-1,edge=rough?1+.045*Math.sin((x+z+along)*.21):1;
+        const across=f*width/2*edge,wx=x+across*cos+along*sin,wz=z-across*sin+along*cos;
+        positions.push(wx,this.getTerrainHeight(wx,wz)+.13,wz);uv.push(wx/5,wz/5);
+        const track=rough?1-.16*Math.exp(-(((Math.abs(f)-.48)/.17)**2)):1;
+        const tone=track*(.88+.12*this.terrainNoise(wx/18,wz/18,92));colors.push(tone,tone,tone);
       }
     }
-
-    for (let i = 0; i < segments; i++) {
-      const a = i * 3;
-      const b = a + 3;
-
-      indices.push(
-        a, a + 1, b,
-        a + 1, b + 1, b,
-        a + 1, a + 2, b + 1,
-        a + 2, b + 2, b + 1
-      );
-    }
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3)
-    );
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-
-    const roadUV = [];
-    for (let i = 0; i < positions.length; i += 3) roadUV.push(positions[i] / 3, positions[i + 2] / 3);
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUV, 2));
-    const road = new THREE.Mesh(
-      geometry,
-      new THREE.MeshStandardMaterial({
-        color: 0x45474a,
-        polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
-        map: this.textures.asphalt,
-        roughness: 0.95,
-        side: THREE.DoubleSide
-      })
-    );
-
-    road.receiveShadow = true;
-    this.scene.add(road);
-
+    for(let i=0;i<segments;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;indices.push(a,a+1,b,a+1,b+1,b);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
+    const mat=this.roadSurfaceMaterial(kind);mat.vertexColors=true;const road=new THREE.Mesh(g,mat);road.receiveShadow=true;this.scene.add(road);
+    if(width>=10&&(kind==='modern'||kind==='old'||kind==='damaged'))this.addRoadMarkings(x,z,length,rotation,kind);
     return road;
   }
 
-  addRoadMarkings(x, z, length, rotation = 0) {
+  addRoadMarkings(x, z, length, rotation = 0, kind = 'modern') {
     const positions = [];
     const indices = [];
 
@@ -518,7 +553,7 @@ export class IslandWorld {
     const sin = Math.sin(rotation);
 
     const dashLength = 3.2;
-    const dashWidth = 0.34;
+    const dashWidth = 0.22;
     const spacing = 10;
 
     const addVertex = (along, across) => {
@@ -527,7 +562,7 @@ export class IslandWorld {
 
       positions.push(
         wx,
-        this.getTerrainHeight(wx, wz) + 0.108,
+        this.getTerrainHeight(wx, wz) + 0.155,
         wz
       );
     };
@@ -537,6 +572,8 @@ export class IslandWorld {
       along < length / 2 - 2;
       along += spacing
     ) {
+      if((this.junctions||[]).some(j=>Math.hypot(x+(along+1.6)*sin-j.x,z+(along+1.6)*cos-j.z)<j.radius+3))continue;
+      if(kind!=='modern' && this.terrainNoise((x+along)/13,z/13,81)<(kind==='damaged'?.65:.28))continue;
       const start = positions.length / 3;
 
       addVertex(along, -dashWidth / 2);
@@ -563,7 +600,7 @@ export class IslandWorld {
     const markings = new THREE.Mesh(
       geometry,
       new THREE.MeshBasicMaterial({
-        color: 0xe7c76b,
+        color: kind==='modern'?0xe8e4ce:0xada58b,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -576,7 +613,7 @@ export class IslandWorld {
   }
 
   buildRoadsAndBridges() {
-    for(const r of this.roads)if(!r.bridge)this.addRoad(r.ax+r.dx*r.len/2,r.az+r.dz*r.len/2,r.width,r.len+2,Math.atan2(r.dx,r.dz));
+    for(const r of this.roads)if(!r.bridge)this.addRoad(r.ax+r.dx*r.len/2,r.az+r.dz*r.len/2,r.width,r.len+2,Math.atan2(r.dx,r.dz),this.roadStyle(r));
     const mat=new THREE.MeshStandardMaterial({color:0x66686a,side:THREE.DoubleSide});
     for(const plan of this.bridgePlans){
       const {ax,az,dx,dz,len,y0,y1}=plan,bx=ax+dx*len,bz=az+dz*len;
@@ -873,7 +910,7 @@ export class IslandWorld {
 
   canPlaceBuilding(x, z, width, depth, rotation = 0) {
     if (Math.hypot(x, z) > this.islandRadius - 170) return false;
-    if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+width+12&&Math.abs(z-f.z)<f.d/2+depth+12))return false;
+    if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+width+(f.type==='industry'?110:12)&&Math.abs(z-f.z)<f.d/2+depth+(f.type==='industry'?110:12)))return false;
 
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
@@ -1228,7 +1265,7 @@ export class IslandWorld {
       g.updateMatrixWorld(true);
       for(const m of [...g.children]){
         if(!m.isMesh||m.geometry.type!=='BoxGeometry'||!m.material.isMeshStandardMaterial)continue;
-        const key=[Math.floor(g.position.x/160),Math.floor(g.position.z/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale].join(':');
+        const key=[Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale].join(':');
         if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
         const p=m.geometry.parameters;
         batches.get(key).items.push(m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)));
@@ -1283,6 +1320,66 @@ export class IslandWorld {
       for(let i=-1;i<=1;i++)box(x+i*w*.27,z+d/2+.08,w*.18,.15,h*.6,0x3b474e,false);
       this.buildingLocations.push({x,z,radius:Math.hypot(w,d)/2});
     };
+    const factory=(x,z,w,d,h,two,variant)=>{
+      const ground=this.getFootprintHeights(x,z,w,d,0), y=ground.max+.04;
+      const g=new THREE.Group();g.position.set(x,y,z);this.scene.add(g);
+      const styles=[{steel:0x697b80,roof:0x53636b,trim:0x39464c},{steel:0xa29a80,roof:0x797365,trim:0x51483d},{steel:0x82969d,roof:0x526d79,trim:0x35464c},{steel:0x8b7869,roof:0x73574a,trim:0x493e37}];
+      const style=styles[variant%styles.length],steel=style.steel,trim=style.trim,concrete=0x777a75;
+      const part=(u,v,k,a,b,c,color,solid=false,top=false,ceiling=false)=>{
+        const m=this.createBuildingPart(g,u,v,k,a,b,c,mat(color));
+        if(solid)this.colliders.push({minX:x+u-a/2,maxX:x+u+a/2,minZ:z+k-c/2,maxZ:z+k+c/2,minY:y+v-b/2,maxY:y+v+b/2,height:b,walkTop:top,ceiling});
+        return m;
+      };
+      const surf=(u0,u1,v0,v1,level)=>this.upperSurfaces.push({x,z,r:0,u0,u1,v0,v1,y:y+level,rise:0});
+      const wallH=h-1.65, door=9, dh=5.2;
+      part(0,-(y-ground.min+.2)/2,0,w,y-ground.min+.2,d,concrete);
+      this.floors.push({x,z,w,d,r:0,y});
+      for(const side of [-1,1]){
+        part(side*(w/2-.18),wallH/2,0,.36,wallH,d,steel,true);
+        part(side*(door/2+(w-door)/4),wallH/2,d/2-.18,(w-door)/2,wallH,.36,steel,true);
+        part(side*(door/2+.15),dh/2,d/2+.03,.3,dh,.45,trim,true);
+        for(let k=-d/2+3;k<d/2-2;k+=5){part(side*(w/2-.42),wallH/2,k,.35,wallH,.35,trim,true);part(side*(w/2+.04),wallH*.74,k,.08,1.25,2.7,0x526c78);}
+      }
+      part(0,wallH/2,-d/2+.18,w,wallH,.36,steel,true);
+      part(0,(wallH+dh)/2,d/2-.18,door,wallH-dh,.36,steel,true);
+      // Segmented barrel roof, closed end panels and visible steel ribs.
+      const n=16, rise=1.65, roofY=u=>wallH+rise*(1-(2*u/w)**2);
+      for(let i=0;i<n;i++){
+        const a=-w/2+i*w/n,b=a+w/n,ya=roofY(a),yb=roofY(b),len=Math.hypot(b-a,yb-ya);
+        const roof=part((a+b)/2,(ya+yb)/2,0,len+.045,.18,d+1,style.roof);roof.rotation.z=Math.atan2(yb-ya,b-a);
+        for(const k of [-d/2+.12,d/2-.12]){const hh=Math.min(ya,yb)-wallH;if(hh>.02)part((a+b)/2,wallH+hh/2,k,b-a+.02,hh,.25,steel);}
+        for(let k=-d/2+2;k<d/2;k+=10){const rib=part((a+b)/2,(ya+yb)/2-.24,k,len+.03,.24,.22,trim);rib.rotation.z=roof.rotation.z;}
+      }
+      // Corrugated wall ribs, door tracks, weathered panels and task-specific interiors.
+      for(const side of [-1,1]){
+        for(let k=-d/2+1;k<d/2;k+=1.5)part(side*(w/2+.045),wallH*.48,k,.09,wallH*.88,.09,trim);
+        part(side*(door/2+.36),dh+.16,d/2+.08,.18,.32,.28,trim);
+        part(side*(door/2+1.8),dh/2,d/2+.14,2.5,dh,.18,style.roof);
+        for(let k=-d/2+6;k<d/2-7;k+=10){
+          const u=side*(w/2-5);
+          if(variant%4===1||variant%4===2){
+            for(const du of [-1.5,1.5])for(const dk of [-1.8,1.8])part(u+du,1.9,k+dk,.16,3.8,.16,trim,true);
+            for(const level of [.3,1.8,3.3]){part(u,level,k,3.2,.18,3.8,trim,true,true);for(const dk of [-.9,.9])part(u,level+.52,k+dk,2.3,.85,1.5,0x9b805b,true,true);}
+          }else{
+            part(u,1.15,k,3.4,2.3,4.2,variant%4===3?0x80664e:0x48646a,true,true);
+            part(u,2.45,k,2.7,.3,3.5,trim,true,true);part(u-side*1.8,1.55,k,.25,.75,1.2,0xb49b50);
+            part(u,3.1,k,.28,1.2,.28,trim);part(u,3.7,k,.35,.35,5.5,0x98714a);
+            part(u-side*2.6,.55,k+2.7,1.4,1.1,.8,0x655c4b,true,true);
+          }
+          part(u,wallH-.8,k,2.2,.12,.38,0xd9d9c2);
+        }
+      }
+      for(let k=-d/2+3;k<d/2-3;k+=4)for(const side of [-1,1])part(side*4.8,.018,k,.12,.025,2.4,0xb6a34e);
+      if(two){
+        const level=4.1, left=-w/2+.65,right=-3.5, back=-d/2+.65,front=-2;
+        const stairW=2.4, su=right-stairW/2, run=8, end=front, begin=end+run;
+        part((left+right)/2,level-.16,(back+front)/2,right-left,.32,front-back,trim,true,true,true);surf(left,right,back,front,level);
+        for(let i=0;i<20;i++){const a=begin-(i+1)*run/20,b=a+run/20,top=(i+1)*level/20;part(su,top/2,(a+b)/2,stairW,top,b-a,concrete,true,true);this.colliders.at(-1).stair=true;surf(su-stairW/2,su+stairW/2,a,b,top);for(const side of [-1,1]){part(su+side*stairW/2,top+.55,(a+b)/2,.12,1.1,b-a+.02,trim,true);this.colliders.at(-1).rail=true;}}
+        for(const [u,k,a,c] of [[right,(back+front)/2,.14,front-back],[(left+right-stairW)/2,front,right-left-stairW,.14]]){part(u,level+.55,k,a,1.1,c,trim,true);this.colliders.at(-1).rail=true;}
+        for(let k=back+3;k<front-2;k+=5)part(left+1.4,level+.75,k,1.7,1.5,2.5,0x8a795b,true,true);
+      }
+      this.buildingLocations.push({x,z,radius:Math.hypot(w,d)/2});
+    };
     for(const f of this.facilities){
       const {x,z,w,d,type}=f;
       if(type==='airport'){
@@ -1293,8 +1390,32 @@ export class IslandWorld {
         for(const dx of [-180,-80,80,180])shed(x+dx,z+43,42,30,10);
         box(x+250,z+42,9,9,22,0xaab4b8);box(x+250,z+42,14,14,5,0x405d70,true,this.renderedHeight(x+250,z+42)+22);
       }else if(type==='industry'){
-        for(const dx of [-95,95])for(const dz of [-55,55])shed(x+dx,z+dz,58,34,12);
-        for(const dx of [-125,125]){box(x+dx,z+15,5,5,28,0x9b6650);box(x+dx,z+15,5.4,5.4,3,0xe4e2d8,true,this.renderedHeight(x+dx,z+15)+23);}
+        // Two matched pairs, with different roles per industrial estate.
+        const kind=x>1500?0:2;
+        for(const side of [-1,1])for(const dz of [-55,55])factory(x+side*78,z+dz,side<0?40:44,side<0?62:68,12,side>0,kind+(side>0?1:0));
+        // Loading yards at the outside of each pair; central access remains clear.
+        for(const side of [-1,1]){
+          const cx=x+side*121;
+          for(const dz of [-55,55]){
+            const cz=z+dz;
+            slab(cx,cz,30,44,0x777974);
+            for(let i=0;i<3;i++){
+              const zz=cz-14+i*8,xx=cx+side*3;
+              const yy=this.renderedHeight(xx,zz)+.08,col=[0x985746,0x536d7b,0x9b8a60][i];
+              box(xx,zz,12,2.8,2.9,col,true,yy);
+              for(let k=-5.5;k<=5.5;k+=.65)for(const sign of [-1,1])box(xx+k,zz+sign*1.42,.08,.09,2.65,0x62635c,false,yy+.12);
+              for(const sign of [-1,1])box(xx+sign*5.8,zz, .12,2.9,.16,0x454b4b,false,yy+2.8);
+            }
+            for(let i=0;i<3;i++){const xx=cx-side*10,zz=cz-12+i*5;box(xx,zz,2.5,2.2,.2,0x77664d);box(xx,zz,2.2,1.9,1.25,0x9c8968,true,this.renderedHeight(xx,zz)+.2);}
+            // Fixed loading gantry, with a clear opening beneath its crossbeam.
+            const gy=this.renderedHeight(cx,cz+19);
+            for(const dx of [-6,6])box(cx+dx,cz+19,.55,.65,6.4,0xb39a4e,true,gy);
+            box(cx,cz+19,13,.65,.65,0xb39a4e,false,gy+6.4);
+          }
+          // Boundary fence sections, leaving both road approaches open.
+          for(let dz=-98;dz<=98;dz+=7){if(Math.abs(dz)<12)continue;const xx=x+side*146,zz=z+dz;box(xx,zz,.22,.22,2.4,0x555b59);box(xx,zz,.10,6.7,.12,0x737a76,false,this.renderedHeight(xx,zz)+1.2);box(xx,zz,.10,6.7,.12,0x737a76,false,this.renderedHeight(xx,zz)+2.1);}
+        }
+        for(const dx of [-120,120]){box(x+dx,z+100,4,4,25,0x9b6650);box(x+dx,z+100,4.4,4.4,3,0xe4e2d8,true,this.renderedHeight(x+dx,z+100)+22);}
       }else if(type==='port'){
         for(const dx of [-58,58])for(const dz of [-48,48])shed(x+dx,z+dz,34,24,9);
         for(const dx of [-70,70])for(let i=0;i<3;i++)box(x+dx,z+10+i*7,12,3,3,[0xa84937,0x477b9b,0xbda15b][i]);
