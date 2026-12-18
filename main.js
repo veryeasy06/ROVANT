@@ -170,7 +170,7 @@ class ROVANTGame {
         this.admin = true; p.adminGod = true;
         this.adminBots = false; this.adminZone = false;
         this.adminNoclip = true;
-        this.camera.far = 12000; this.camera.updateProjectionMatrix();
+        this.camera.far = 18000; this.camera.updateProjectionMatrix();
         this.adminPanel.style.display = 'block';
         if(document.pointerLockElement)document.exitPointerLock();
       }
@@ -219,8 +219,8 @@ class ROVANTGame {
     const count = Math.max(1,Math.ceil(delta.length()/.2));
     for(let i=0;i<count;i++) {
       const next=pos.clone().addScaledVector(delta,1/count);
-      next.x=THREE.MathUtils.clamp(next.x,-3950,3950);
-      next.z=THREE.MathUtils.clamp(next.z,-3950,3950);
+      next.x=THREE.MathUtils.clamp(next.x,this.world.mapBounds.minX,this.world.mapBounds.maxX);
+      next.z=THREE.MathUtils.clamp(next.z,this.world.mapBounds.minZ,this.world.mapBounds.maxZ);
       next.y=THREE.MathUtils.clamp(next.y,-5,2500);
       if(this.adminNoclip || (next.y>=this.world.getTerrainHeight(next.x,next.z,next.y) && !this.world.playerBlocked(next.x,next.z,next.y,.34,1.8,0,pos.x,pos.z))) pos.copy(next);
     }
