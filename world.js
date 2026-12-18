@@ -311,9 +311,9 @@ export class IslandWorld {
   planRoadNetwork(){
     this.roads=[];this.roadGrid=new Map();this.settlements=[];this.bridgePlans=[];
     const H=(x,z)=>this.naturalLandHeight(x,z);
-    const add=(a,b,width,bridge=false)=>{
+    const add=(a,b,width,bridge=false,style=null)=>{
       const len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.01)return;
-      const r={ax:a.x,az:a.z,dx:(b.x-a.x)/len,dz:(b.z-a.z)/len,len,width,y0:a.y,y1:b.y,bridge};
+      const r={ax:a.x,az:a.z,dx:(b.x-a.x)/len,dz:(b.z-a.z)/len,len,width,y0:a.y,y1:b.y,bridge,style};
       this.roads.push(r);
       const m=width/2+34;
       for(let i=Math.floor((Math.min(a.x,b.x)-m)/64);i<=Math.floor((Math.max(a.x,b.x)+m)/64);i++)for(let j=Math.floor((Math.min(a.z,b.z)-m)/64);j<=Math.floor((Math.max(a.z,b.z)+m)/64);j++){
@@ -324,6 +324,7 @@ export class IslandWorld {
     const point=(x,z)=>({x,z,y:Math.max(5,H(x,z))});
     // Route through a low-cost land grid; penalize steep grades and high ground.
     const route=(a,b,island,width=12)=>{
+      const style=this.roadStyle({ax:a.x,az:a.z,dx:0,dz:0,len:0,width});
       const [cx,cz,rx,rz]=island,step=40;
       const key=(i,j)=>`${i},${j}`,start=[Math.round((a.x-cx)/step),Math.round((a.z-cz)/step)],end=[Math.round((b.x-cx)/step),Math.round((b.z-cz)/step)];
       const nodes=new Map(),open=[];
@@ -332,7 +333,10 @@ export class IslandWorld {
       while(open.length){let k=0;for(let i=1;i<open.length;i++)if(open[i].g+Math.hypot(open[i].x-goal.x,open[i].z-goal.z)<open[k].g+Math.hypot(open[k].x-goal.x,open[k].z-goal.z))k=i;
         const n=open.splice(k,1)[0];if(n.closed)continue;n.closed=true;if(n===goal){found=true;break;}
         for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(!i&&!j)continue;const q=node(n.i+i,n.j+j);if(q.closed||Math.abs(q.x-cx)>rx*1.1||Math.abs(q.z-cz)>rz*1.1||q.y<3||lake(q.x,q.z))continue;
-          const dist=step*Math.hypot(i,j),grade=Math.abs(q.y-n.y)/dist;const cost=n.g+dist*(1+grade*grade*65+Math.max(0,q.y-18)*.045);if(cost<q.g){q.g=cost;q.prev=n;open.push(q);}}
+          const dist=step*Math.hypot(i,j),grade=Math.abs(q.y-n.y)/dist;const nearby=this.roadCandidates(q.x,q.z).filter(r=>!r.bridge);
+          const near=nearby.reduce((v,r)=>Math.min(v,this.roadProjection(r,q.x,q.z).d),Infinity);
+          const reuse=near<2?.42:near<24?2.8:1;
+          const cost=n.g+dist*(reuse+grade*grade*65+Math.max(0,q.y-18)*.045);if(cost<q.g){q.g=cost;q.prev=n;open.push(q);}}
       }
       if(!found)return false;
       const pts=[b];for(let n=goal;n;n=n.prev)pts.push({x:n.x,z:n.z,y:Math.max(5,n.y)});pts.push(a);pts.reverse();
@@ -340,7 +344,11 @@ export class IslandWorld {
       // Interpolate between fixed junction elevations, keeping the grade gentle.
       let total=0;const lengths=[0];for(let i=1;i<clean.length;i++){total+=Math.hypot(clean[i].x-clean[i-1].x,clean[i].z-clean[i-1].z);lengths.push(total);}
       for(let i=1;i<clean.length-1;i++)clean[i].y=THREE.MathUtils.lerp(a.y,b.y,lengths[i]/total);
-      for(let i=1;i<clean.length;i++)add(clean[i-1],clean[i],width);return true;
+      for(let i=1;i<clean.length;i++){
+        const a=clean[i-1],b=clean[i],mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+        const duplicate=this.roadCandidates(mx,mz).some(r=>!r.bridge&&this.roadProjection(r,a.x,a.z).d<2&&this.roadProjection(r,b.x,b.z).d<2&&this.roadProjection(r,mx,mz).d<2);
+        if(!duplicate)add(a,b,width,false,style);
+      }return true;
     };
     const hubs=this.islands.slice(0,8).map(([x,z])=>point(x,z));
     for(let i=1;i<8;i++){
@@ -357,7 +365,11 @@ export class IslandWorld {
         const [u,v]=centers[i],x=cx+u*rx,z=cz+v*rz,y=H(x,z);if(y<5||y>45||this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+160,ld+160)<1.4))continue;
         const c=point(x,z),urban=kind===0&&i<2,length=urban?280:150;
         if(i!==0&&!route(hubs[k],c,island))continue;
-        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const q={x:x+dx*length/2,z:z+dz*length/2,y:c.y};add(c,q,8);}
+        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const q={x:x+dx*length/2,z:z+dz*length/2,y:c.y};
+          const parallel=this.roadCandidates(x,z).some(r=>!r.bridge&&Math.abs(r.dx*dx+r.dz*dz)>.96&&this.roadProjection(r,x+dx*25,z+dz*25).d<18);
+          if(!parallel&&H(q.x,q.z)>4&&!lake(q.x,q.z))add(c,q,8,false,this.roadStyle({ax:x,az:z,dx:0,dz:0,len:0,width:8}));
+        }
         this.settlements.push({x,z,urban,length,seed});
       }
     }
@@ -497,6 +509,7 @@ export class IslandWorld {
     }return rotation;
   }
   roadStyle(r) {
+    if(r.style)return r.style;
     const x=r.ax+r.dx*r.len/2,z=r.az+r.dz*r.len/2;
     const island=this.islands.slice(0,8).reduce((a,b)=>Math.hypot((x-b[0])/b[2],(z-b[1])/b[3])<Math.hypot((x-a[0])/a[2],(z-a[1])/a[3])?b:a);
     const k=island[4], local=r.width<=8, n=this.terrainNoise(x/170,z/170,83);
