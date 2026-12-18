@@ -542,7 +542,7 @@ export class PlayerController {
   }
 
   takeDamage(amount) {
-    if (!this.alive) return;
+    if (!this.alive || this.adminGod) return;
 
     let rem = amount;
 
