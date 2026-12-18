@@ -134,8 +134,8 @@ export class IslandWorld {
     for(const f of this.floors){
       const dx=x-f.x,dz=z-f.z;
       const u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
-      if(Math.abs(u)<=f.w/2 && Math.abs(v)<=f.d/2+3){
-        const t=this.smooth(f.d/2,f.d/2+3,v);
+      if(Math.abs(u)<=f.w/2 && Math.abs(v)<=f.d/2){
+        const t=0;
         h=Math.max(h,THREE.MathUtils.lerp(f.y,this.landHeight(x,z),t));
       }
     }
@@ -143,7 +143,7 @@ export class IslandWorld {
       const dx=x-f.x,dz=z-f.z,u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
       if(u<f.u0||u>f.u1||v<f.v0||v>f.v1)continue;
       const y=f.y+(f.rise||0)*(f.v1-v)/(f.v1-f.v0);
-      if(y<=feet+.38)h=Math.max(h,y);
+      if(y<=feet+.38 || (feet===-Infinity && f.groundEntry))h=Math.max(h,y);
     }
     return h;
   }
@@ -867,6 +867,10 @@ export class IslandWorld {
     const frontZ = z + Math.cos(rotation) * (depth / 2 + 0.55);
 
     const frontHeight = this.getTerrainHeight(frontX, frontZ);
+    for(const u of [-1.8,0,1.8])for(const v of [depth/2+1.5,depth/2+3.65]){
+      const px=x+u*cos+v*sin,pz=z-u*sin+v*cos;
+      if(this.isNearRoad(px,pz,.3)||Math.abs(this.landHeight(px,pz)-heights.max)>1.2)return false;
+    }
 
     if (Math.abs(heights.max - frontHeight) > 0.9) return false;
 
@@ -956,9 +960,9 @@ export class IslandWorld {
       }
     }
     part(0,(H+3)/2,depth/2,door,H-3,wall,materials.body,true);
-    this.colliders[this.colliders.length-1].rayOnly=true;
+    
     part(0,3.05,depth/2+.22,door+.5,.24,.4,wood);
-    part(0,.12,depth/2+1.1,door,.24,2.2,stone);
+    
     part(0,H+.12,0,width+.5,.24,depth+.5,wood);
     const rise=width*this.randomRange(.22,.35), span=Math.hypot(width/2+.55,rise), angle=Math.atan2(rise,width/2+.55);
     for(const side of [-1,1]){
@@ -988,21 +992,51 @@ export class IslandWorld {
     // Interior details and functional staircase with an open stairwell.
     const surface=(u0,u1,v0,v1,y,rise=0)=>this.upperSurfaces.push({x,z,r:rotation,u0,u1,v0,v1,y:baseY+y,rise});
     const cloth=mat(0x927b62), white=mat(0xe5e1d6), metal=mat(0x484b49);
+    // Walkable front landing and stone steps, following the actual terrain.
+    const front=depth/2, porchW=3.6, porchEnd=front+1.55;
+    const worldAt=(u,v)=>[x+u*Math.cos(rotation)+v*Math.sin(rotation),z-u*Math.sin(rotation)+v*Math.cos(rotation)];
+    const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.landHeight(wx,wz)-baseY;};
+    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.18,groundAt(0,(a+b)/2)-.12);part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
+    platform(front,porchEnd,0,porchW);
+    const end=porchEnd+2.1, low=Math.min(0,groundAt(0,end)), count=Math.max(3,Math.ceil(-low/.17));
+    for(let i=0;i<count;i++){const a=porchEnd+2.1*i/count,b=porchEnd+2.1*(i+1)/count,top=low*(i+1)/count;platform(a,b,top,porchW-.4);}
+    for(const side of [-1,1]){
+      part(side*1.72,.48,front+.78,.14,.96,.14,wood,true);
+      part(side*1.72,.92,front+.78,.15,.13,1.5,wood);
+      part(side*1.72,.48,front+1.45,.14,.96,.14,wood,true);
+      part(side*width*.29,1.48,front+.43,1.55,.12,.48,green);
+      for(let j=0;j<4;j++)part(side*width*.29+(j-1.5)*.34,1.63,front+.43,.16,.22,.16,mat(j%2?0xc65b42:0xe0b64b));
+    }
+    // Stone plinth, timber shutters and lintels, kept clear of the entrance.
+    for(const side of [-1,1]){
+      part(side*(width+door)/4,.23,front+.19,(width-door)/2,.46,.12,stone);
+      for(let f=0;f<(two?2:1);f++)for(const edge of [-1,1]){
+        part(side*width*.29+edge*1.05,f*level+2,front+.25,.42,1.48,.12,wood);
+      }
+    }
+    part(-width*.3,1.3,-depth/2+.32,1.6,.12,.38,wood);
+    for(let j=0;j<5;j++)part(-width*.3+(j-2)*.23,1.52,-depth/2+.32,.15,.32,.22,mat([0x73553c,0x526b63,0xa57a43][j%3]));
+    part(-width*.32,.74,depth*.35,1.7,.09,.72,linen);
+    part(-width*.32-.78,.85,depth*.35,.18,.55,.8,cloth);
+    part(-width*.32+.78,.85,depth*.35,.18,.55,.8,cloth);
+
     part(-width*.32,1.5,-depth/2+.22,1.2,.75,.12,materials.trim);
     if(!two)part(width/2-.72,1.09,depth*.15,.65,.05,.55,metal);
     if(!two)part(width/2-.72,1.8,depth*.15,.8,.65,1.5,wood,true);
     part(-width*.32,.35,depth*.35,1.8,.7,.85,cloth,true);
-    part(-width*.32,.85,depth*.68-.3,1.8,.8,.2,cloth);
-    part(0,H-.22,0,.65,.12,.65,white);
+    part(-width*.32,.85,depth*.35+.36,1.8,.8,.2,cloth);
+    part(0,level-.22,0,.65,.12,.65,white);
     for(const side of [-1,1]){part(side*width*.29,2.1,depth/2-.24,.45,1.65,.08,cloth);part(side*width*.29,.15,depth/2+1.8,.8,.3,.7,stone);}
     if(two){
-      const u0=width/2-2.25,u1=width/2-.35,v0=-depth/2+1.0,v1=v0+5.6;
-      const slab=(a,b,c,d)=>{if(b-a<.05||d-c<.05)return;part((a+b)/2,level-.12,(c+d)/2,b-a,.24,d-c,wood,true);surface(a,b,c,d,level);};
+      const u0=width/2-2.65,u1=width/2-.25,v0=-depth/2+2.15,v1=v0+5.0;
+      const slab=(a,b,c,d)=>{if(b-a<.05||d-c<.05)return;part((a+b)/2,level-.12,(c+d)/2,b-a,.24,d-c,wood,true);this.colliders[this.colliders.length-1].rayOnly=true;this.colliders[this.colliders.length-1].ceiling=true;surface(a,b,c,d,level);};
       slab(-width/2+.16,u0,-depth/2+.16,depth/2-.16);
       slab(u1,width/2-.16,-depth/2+.16,depth/2-.16);
       slab(u0,u1,-depth/2+.16,v0);slab(u0,u1,v1,depth/2-.16);
-      const steps=20;
-      for(let i=0;i<steps;i++){const a=v1-(i+1)*5.6/steps,b=v1-i*5.6/steps,h=(i+1)*level/steps;part((u0+u1)/2,h-.09,(a+b)/2,u1-u0,.18,b-a,wood);surface(u0,u1,a,b,h);}
+      const steps=20, run=v1-v0;
+      for(let i=0;i<steps;i++){const a=v1-(i+1)*run/steps,b=v1-i*run/steps,h=(i+1)*level/steps;part((u0+u1)/2,h-.09,(a+b)/2,u1-u0,.18,b-a,wood);surface(u0,u1,a,b,h);}
+      for(let i=0;i<=10;i++){const t=i/10;part(u0+.08,level*t+.45,v1-run*t,.09,.9,.09,wood);}
+      const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
       part(u0-.12,level+.5,(v0+v1)/2,.12,1,v1-v0,wood,true);
       part(-width*.3,level+.28,-depth*.28,1.8,.56,2.4,wood,true);
       part(-width*.3,level+.65,-depth*.28,1.7,.2,2.25,linen);
@@ -1014,7 +1048,7 @@ export class IslandWorld {
     this.buildingLocations.push({
       x,
       z,
-      radius: Math.hypot(width, depth) / 2 + 3
+      radius: Math.hypot(width, depth) / 2 + 4
     });
 
     return true;
@@ -1184,6 +1218,12 @@ export class IslandWorld {
       if(k%15===0)this.natureInstance(bushes,x,y+.35,z,scale*.7,scale*.45,scale*.7,0,this.random()*6.28,0,col);
       k++;
     }
+  }
+
+  ceilingHeight(x,z,feet,head){
+    let limit=Infinity;
+    for(const c of this.colliders){if(!c.ceiling)continue;if(x<c.minX||x>c.maxX||z<c.minZ||z>c.maxZ)continue;if(feet<c.minY&&head<=c.minY+.06)limit=Math.min(limit,c.minY);}
+    return limit;
   }
 
   resolveCollisions(pos, radius = 0.5) {
