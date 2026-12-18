@@ -1121,10 +1121,15 @@ export class IslandWorld {
       const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
       // Guard the long edge and the low end of the stairwell; leave the
       // high end (v0) completely open for access to the upstairs landing.
-      part(u0-.12,level+.5,(v0+v1)/2,.12,1,v1-v0,wood,true);
-      part((u0+u1)/2-.06,level+.5,v1+.08,u1-u0+.24,1,.16,wood,true);
-      part(u0-.12,level+1.03,(v0+v1)/2,.18,.12,v1-v0+.16,wood);
-      part((u0+u1)/2-.06,level+1.03,v1+.08,u1-u0+.24,.12,.22,wood);
+      // Solid guard bodies and walkable caps, with matching visible heights.
+      const guard=(u,v,w,d,cw,cd)=>{
+        part(u,level+.5,v,w,1,d,wood,true);
+        part(u,level+1.06,v,cw,.12,cd,wood,true);
+        this.colliders[this.colliders.length-1].walkTop=true;
+        surface(u-cw/2,u+cw/2,v-cd/2,v+cd/2,level+1.12);
+      };
+      guard(u0-.12,(v0+v1)/2,.12,v1-v0,.24,v1-v0+.16);
+      guard((u0+u1)/2-.06,v1+.08,u1-u0+.24,.16,u1-u0+.24,.24);
       // Wider corridor: 2.05 m nominal, about 1.78 m between solid faces.
       const left=-width/2+.16, right=u0-2.05, back=-depth/2+.16, frontRoom=depth/2-.16;
       const partition=mat(0xd6c8b2), ph=level-.12;
@@ -1141,16 +1146,28 @@ export class IslandWorld {
           part(right,level+(doorH-trimW)/2,mid+side*(opening/2+reveal),.26,doorH-trimW,.12,wood);
         }
         part(right,level+doorH-trimW/2,mid,.26,trimW,opening+2*reveal+.12,wood);
-        // Beds against the exterior wall, clear of the door and corridor.
-        const bedX=left+1.15, bedZ=mid;
-        part(bedX,level+.28,bedZ,1.8,.56,2.25,wood,true);
-        part(bedX,level+.65,bedZ,1.7,.18,2.15,linen,true);
-        part(bedX,level+.82,bedZ-.72,1.5,.16,.48,white);
-        part(bedX,level+.80,bedZ+.38,1.65,.12,1.15,green,true);
-        part(bedX,level+.63,bedZ-1.13,1.85,1.26,.12,wood,true);
-        const rugX=(bedX+.95+right-.15)/2, rugW=right-.15-(bedX+.95);
-        if(rugW>.3)part(rugX,level+.025,mid,Math.min(rugW,1.4),.05,1.8,cloth);
-        part(left+.42,level+.55,b-.65,.65,1.1,.75,wood,true);
+        // Headboard against the end wall, with a clear route from the door.
+        const rear=a===back, sign=rear?1:-1;
+        const endWall=rear?a:b;
+        const bedX=left+1.08, bedZ=endWall+sign*1.38;
+        part(bedX,level+.28,bedZ,1.65,.56,2.25,wood,true);
+        part(bedX,level+.65,bedZ,1.57,.18,2.15,linen,true);
+        part(bedX,level+.82,bedZ-sign*.72,1.4,.16,.48,white);
+        part(bedX,level+.80,bedZ+sign*.38,1.55,.12,1.15,green,true);
+        part(bedX,level+.63,bedZ-sign*1.13,1.7,1.26,.12,wood,true);
+        // Keep the doorway approach clear, even in the smallest cottages.
+        const free=right-(bedX+.825);
+        if(free>1.55){
+          const nx=bedX+1.17,nz=endWall+sign*.65;
+          part(nx,level+.30,nz,.55,.60,.55,wood,true);
+          part(nx,level+.64,nz,.59,.08,.59,wood,true);
+          part(nx,level+.81,nz,.20,.26,.20,white);
+        }
+        const rugW=Math.min(1.2,free-.30);
+        if(rugW>.35)part(bedX+.825+free/2,level+.025,mid,rugW,.05,1.6,cloth);
+        // Storage against the partition between bedrooms, away from door.
+        const storageZ=(rear?b:a)-sign*.48;
+        if(Math.abs(storageZ-bedZ)>1.65)part(left+.42,level+.8,storageZ,.65,1.6,.75,wood,true);
       }
 
     }
