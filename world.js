@@ -27,6 +27,7 @@ export class IslandWorld {
 
     this.textures = this.createSurfaceTextures();
     this.setupLighting();
+    this.planRoadNetwork();
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
     this.buildZones();
@@ -155,10 +156,18 @@ export class IslandWorld {
   playerSupport(x,z,feet,step=0){
     let h=this.getTerrainHeight(x,z,feet,step);
     const limit=feet+step;
-    for(const c of this.nearby(this.colliderGrid,x-.15,z-.15,x+.15,z+.15,this.colliders)){
+    // Match the horizontal player capsule (.34 m) at walkable edges.
+    // Keep stair support unchanged to preserve the existing stair transitions.
+    const edgeRadius=.36;
+    for(const c of this.nearby(this.colliderGrid,x-edgeRadius,z-edgeRadius,x+edgeRadius,z+edgeRadius,this.colliders)){
       if(!c.walkTop || !Number.isFinite(c.maxY) || c.maxY>limit+.001)continue;
-      const margin=c.stair?.08:.12;
-      if(x<c.minX-margin||x>c.maxX+margin||z<c.minZ-margin||z>c.maxZ+margin)continue;
+      if(c.stair){
+        if(x<c.minX-.08||x>c.maxX+.08||z<c.minZ-.08||z>c.maxZ+.08)continue;
+      }else{
+        const dx=x-THREE.MathUtils.clamp(x,c.minX,c.maxX);
+        const dz=z-THREE.MathUtils.clamp(z,c.minZ,c.maxZ);
+        if(dx*dx+dz*dz>edgeRadius*edgeRadius)continue;
+      }
       h=Math.max(h,c.maxY);
     }
     return h;
@@ -207,33 +216,51 @@ export class IslandWorld {
     return THREE.MathUtils.lerp(THREE.MathUtils.lerp(hash(ix,iz),hash(ix+1,iz),a),THREE.MathUtils.lerp(hash(ix,iz+1),hash(ix+1,iz+1),a),b);
   }
 
-  landHeight(x,z) {
+  naturalLandHeight(x,z) {
     const base=this.baseLandHeight(x,z);
     let h=base;
     if(base>2){
-      let detail=0;
+      let delta=0;
       for(const [cx,cz,rx,rz,seed,kind] of this.islands){
         const u=(x-cx)/rx,v=(z-cz)/rz,d=Math.hypot(u,v);
         if(d>1.12)continue;
-        const coast=1-this.smooth(.65,1.05,d);
-        const mountain=this.smooth(16,65,base);
-        const warpX=(this.terrainNoise(x/170,z/170,seed)-.5)*110;
-        const warpZ=(this.terrainNoise(x/170,z/170,seed+8)-.5)*110;
-        const X=x+warpX,Z=z+warpZ;
-        const ridge=(scale,k)=>1-Math.abs(2*this.terrainNoise(X/scale,Z/scale,seed+k)-1);
-        const valley=this.terrainNoise(X/115,Z/115,seed+92);
-        const relief=(ridge(145,21)**2-.43)*56+(ridge(63,32)**3-.3)*24+(ridge(29,43)-.5)*9;
-        const ravine=-18*(1-this.smooth(.04,.28,Math.abs(valley-.5)));
-        const fine=(this.terrainNoise(x/18,z/18,seed+53)-.5)*3;
-        let protect=kind===2?1:this.smooth(18,100,Math.min(Math.abs(x-cx),Math.abs(z-cz)));
+        const k=Math.round(seed*100)+19;
+        const coast=1-this.smooth(.69,1.04,d);
+        const noise=(X,Z,scale,n)=>this.terrainNoise(X/scale,Z/scale,k+n);
+        const X=x+(noise(x,z,190,1)-.5)*135;
+        const Z=z+(noise(x,z,190,2)-.5)*135;
+        const ridge=(scale,n)=>1-Math.abs(2*noise(X,Z,scale,n)-1);
+        // Broad rolling uplands, then asymmetric branching ridges and gullies.
+        const hills=(noise(x,z,kind===0?310:155,3)-.43)* (kind===0?38:24)
+          +(noise(X,Z,95,4)-.5)*12;
+        const mountain=this.smooth(15,48,base);
+        const relief=(ridge(180,11)**3-.32)*92
+          +(ridge(78,12)**3-.32)*49
+          +(ridge(34,13)**2-.42)*19
+          +(noise(X,Z,15,14)-.5)*6;
+        const gully=-26*(1-this.smooth(.025,.20,Math.abs(noise(X,Z,110,15)-.5)));
+        let protect=1;
         if(kind!==2){
+          // Preserve settlement footprints and existing arterial road grades.
+          protect=this.smooth(15,85,Math.min(Math.abs(x-cx),Math.abs(z-cz)));
           const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
-          for(const [a,b] of centers)protect=Math.min(protect,this.smooth(160,280,Math.hypot(x-cx-a*rx,z-cz-b*rz)));
+          for(const [a,b] of centers){
+            const dist=Math.hypot(x-cx-a*rx,z-cz-b*rz);
+            protect=Math.min(protect,this.smooth(kind===0?155:100,kind===0?275:180,dist));
+          }
+          // Protect the seven existing radial bridge corridors.
+          for(const [bx,bz,brx,brz] of this.islands.slice(1,8)){
+            const len=Math.hypot(bx,bz),dx=bx/len,dz=bz/len;
+            const start=.69/Math.hypot(dx/1500,dz/1250),end=len-.69/Math.hypot(dx/brx,dz/brz);
+            const t=THREE.MathUtils.clamp(x*dx+z*dz,start,end);
+            protect=Math.min(protect,this.smooth(20,95,Math.hypot(x-t*dx,z-t*dz)));
+          }
         }
-        for(const [lx,lz,lr,ld] of this.lakes)protect=Math.min(protect,this.smooth(1.25,1.7,this.lakeDistance(x,z,lx,lz,lr,ld)));
-        detail+=(mountain*(relief+ravine+fine)+(1-mountain)*fine*.5)*coast*protect;
+        for(const [lx,lz,lr,ld] of this.lakes)protect=Math.min(protect,this.smooth(1.25,1.8,this.lakeDistance(x,z,lx,lz,lr,ld)));
+        const strength=kind===2?.65:1;
+        delta+=(hills*(1-mountain*.55)+mountain*(relief+gully))*coast*protect*strength;
       }
-      h=Math.max(2,base+detail);
+      h=Math.max(2,base+delta);
     }
     for(const [cx,cz,rx,rz,level] of this.lakes){
       if(Math.abs(x-cx)>rx*1.9||Math.abs(z-cz)>rz*1.9)continue;
@@ -247,6 +274,81 @@ export class IslandWorld {
     return h;
   }
 
+  roadCandidates(x,z) {
+    return this.roadGrid?.get(`${Math.floor(x/64)},${Math.floor(z/64)}`)||[];
+  }
+  roadProjection(r,x,z) {
+    const t=THREE.MathUtils.clamp(((x-r.ax)*r.dx+(z-r.az)*r.dz)/r.len,0,1);
+    return {d:Math.hypot(x-r.ax-r.dx*r.len*t,z-r.az-r.dz*r.len*t),y:THREE.MathUtils.lerp(r.y0,r.y1,t)};
+  }
+  landHeight(x,z) {
+    let h=this.naturalLandHeight(x,z), best=Infinity, target=h, weight=0;
+    for(const r of this.roadCandidates(x,z)){
+      const p=this.roadProjection(r,x,z);
+      if(r.bridge){ // Cut only terrain protruding into the bridge deck, not the sea.
+        const w=1-this.smooth(12,34,p.d);
+        if(h>p.y-.35)h=THREE.MathUtils.lerp(h,p.y-.35,w);
+        continue;
+      }
+      const w=1-this.smooth(r.width/2+9,r.width/2+32,p.d);
+      if(w>0 && p.d<best){best=p.d;target=p.y-.12;weight=w;}
+    }
+    return THREE.MathUtils.lerp(h,target,weight);
+  }
+  planRoadNetwork(){
+    this.roads=[];this.roadGrid=new Map();this.settlements=[];this.bridgePlans=[];
+    const H=(x,z)=>this.naturalLandHeight(x,z);
+    const add=(a,b,width,bridge=false)=>{
+      const len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.01)return;
+      const r={ax:a.x,az:a.z,dx:(b.x-a.x)/len,dz:(b.z-a.z)/len,len,width,y0:a.y,y1:b.y,bridge};
+      this.roads.push(r);
+      const m=width/2+34;
+      for(let i=Math.floor((Math.min(a.x,b.x)-m)/64);i<=Math.floor((Math.max(a.x,b.x)+m)/64);i++)for(let j=Math.floor((Math.min(a.z,b.z)-m)/64);j<=Math.floor((Math.max(a.z,b.z)+m)/64);j++){
+        const k=`${i},${j}`;if(!this.roadGrid.has(k))this.roadGrid.set(k,[]);this.roadGrid.get(k).push(r);
+      }
+    };
+    const lake=(x,z)=>this.lakes.some(([a,b,c,d])=>this.lakeDistance(x,z,a,b,c,d)<1.35);
+    const point=(x,z)=>({x,z,y:Math.max(5,H(x,z))});
+    // Route through a low-cost land grid; penalize steep grades and high ground.
+    const route=(a,b,island,width=12)=>{
+      const [cx,cz,rx,rz]=island,step=40;
+      const key=(i,j)=>`${i},${j}`,start=[Math.round((a.x-cx)/step),Math.round((a.z-cz)/step)],end=[Math.round((b.x-cx)/step),Math.round((b.z-cz)/step)];
+      const nodes=new Map(),open=[];
+      const node=(i,j)=>{const k=key(i,j);if(!nodes.has(k)){const x=cx+i*step,z=cz+j*step;nodes.set(k,{i,j,x,z,y:H(x,z),g:Infinity});}return nodes.get(k);};
+      const st=node(...start),goal=node(...end);st.g=0;open.push(st);let found=false;
+      while(open.length){let k=0;for(let i=1;i<open.length;i++)if(open[i].g+Math.hypot(open[i].x-goal.x,open[i].z-goal.z)<open[k].g+Math.hypot(open[k].x-goal.x,open[k].z-goal.z))k=i;
+        const n=open.splice(k,1)[0];if(n.closed)continue;n.closed=true;if(n===goal){found=true;break;}
+        for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){if(!i&&!j)continue;const q=node(n.i+i,n.j+j);if(q.closed||Math.abs(q.x-cx)>rx*1.1||Math.abs(q.z-cz)>rz*1.1||q.y<3||lake(q.x,q.z))continue;
+          const dist=step*Math.hypot(i,j),grade=Math.abs(q.y-n.y)/dist;const cost=n.g+dist*(1+grade*grade*65+Math.max(0,q.y-18)*.045);if(cost<q.g){q.g=cost;q.prev=n;open.push(q);}}
+      }
+      if(!found)return false;
+      const pts=[b];for(let n=goal;n;n=n.prev)pts.push({x:n.x,z:n.z,y:Math.max(5,n.y)});pts.push(a);pts.reverse();
+      const clean=[pts[0]];for(const q of pts.slice(1,-1))if(Math.hypot(q.x-clean.at(-1).x,q.z-clean.at(-1).z)>15&&Math.hypot(q.x-b.x,q.z-b.z)>15)clean.push(q);clean.push(b);
+      // Interpolate between fixed junction elevations, keeping the grade gentle.
+      let total=0;const lengths=[0];for(let i=1;i<clean.length;i++){total+=Math.hypot(clean[i].x-clean[i-1].x,clean[i].z-clean[i-1].z);lengths.push(total);}
+      for(let i=1;i<clean.length-1;i++)clean[i].y=THREE.MathUtils.lerp(a.y,b.y,lengths[i]/total);
+      for(let i=1;i<clean.length;i++)add(clean[i-1],clean[i],width);return true;
+    };
+    const hubs=this.islands.slice(0,8).map(([x,z])=>point(x,z));
+    for(let i=1;i<8;i++){
+      const [x,z,rx,rz]=this.islands[i],d=Math.hypot(x,z),dx=x/d,dz=z/d;
+      const a=.69/Math.hypot(dx/1500,dz/1250),b=d-.69/Math.hypot(dx/rx,dz/rz);
+      const A={x:dx*a,z:dz*a,y:8},B={x:dx*b,z:dz*b,y:8};
+      this.bridgePlans.push({ax:A.x,az:A.z,dx,dz,len:b-a,width:16,y0:8,y1:8});add(A,B,16,true);
+      route(hubs[0],A,this.islands[0]);route(B,hubs[i],this.islands[i]);
+    }
+    for(let k=0;k<8;k++){
+      const island=this.islands[k],[cx,cz,rx,rz,seed,kind]=island;
+      const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
+      for(let i=0;i<centers.length;i++){
+        const [u,v]=centers[i],x=cx+u*rx,z=cz+v*rz,y=H(x,z);if(y<5||y>45||this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+160,ld+160)<1.4))continue;
+        const c=point(x,z),urban=kind===0&&i<2,length=urban?280:150;
+        if(i!==0&&!route(hubs[k],c,island))continue;
+        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const q={x:x+dx*length/2,z:z+dz*length/2,y:c.y};add(c,q,8);}
+        this.settlements.push({x,z,urban,length,seed});
+      }
+    }
+  }
   buildTerrainAndWater() {
     const waterMat=new THREE.MeshStandardMaterial({color:0x197fa5,roughness:.32,metalness:.08});
     const water=new THREE.Mesh(new THREE.PlaneGeometry(8000,8000),waterMat);
@@ -258,17 +360,23 @@ export class IslandWorld {
       const g=new THREE.PlaneGeometry(500,500,n,n); g.rotateX(-Math.PI/2); g.translate(cx,0,cz);
       const p=g.attributes.position, uv=g.attributes.uv, colors=[];
       this.terrainTiles.set(`${cx},${cz}`,{p,n,cx,cz});
+      for(let i=0;i<p.count;i++)p.setY(i,this.landHeight(p.getX(i),p.getZ(i)));
       for(let i=0;i<p.count;i++){
-        const x=p.getX(i),z=p.getZ(i),h=this.landHeight(x,z); p.setY(i,h); uv.setXY(i,x/9,z/9);
-        const slope=Math.hypot(this.landHeight(x+4,z)-this.landHeight(x-4,z),this.landHeight(x,z+4)-this.landHeight(x,z-4))/8;
+        const x=p.getX(i),z=p.getZ(i),h=p.getY(i); uv.setXY(i,x/9,z/9);
+        const col=i%(n+1),row=Math.floor(i/(n+1)),spacing=500/n;
+        const left=col>0?p.getY(i-1):this.landHeight(x-spacing,z);
+        const right=col<n?p.getY(i+1):this.landHeight(x+spacing,z);
+        const up=row>0?p.getY(i-n-1):this.landHeight(x,z-spacing);
+        const down=row<n?p.getY(i+n+1):this.landHeight(x,z+spacing);
+        const slope=Math.hypot(right-left,down-up)/(2*spacing);
         const variation=this.terrainNoise(x/65,z/65,71);
         const c=new THREE.Color(0x627f43).lerp(new THREE.Color(0x929c60),variation);
-        c.lerp(new THREE.Color(0x77736a),Math.max(this.smooth(.24,.85,slope),this.smooth(55,125,h)*.8));
+        c.lerp(new THREE.Color(0x77736a),Math.max(this.smooth(.24,.85,slope),this.smooth(48,115,h)*.72));
         c.lerp(new THREE.Color(0xe0e5e6),this.smooth(155,205,h)*(1-this.smooth(.65,1.4,slope)));
         c.lerp(new THREE.Color(0xd7c69a),1-this.smooth(2,9,h));
         c.lerp(new THREE.Color(0x297d83),1-this.smooth(-4,0,h));
         const strata=.5+.5*Math.sin(h*.22+this.terrainNoise(x/70,z/70,103)*5);
-        c.lerp(new THREE.Color(0x9b8e78),this.smooth(.45,1.2,slope)*strata*.32);
+        c.lerp(new THREE.Color(0x9b8e78),this.smooth(.35,1.1,slope)*strata*.46);
         for(const [lx,lz,lr,ld,level] of this.lakes){
           if(Math.abs(x-lx)>lr*1.5||Math.abs(z-lz)>ld*1.5)continue;
           const d=this.lakeDistance(x,z,lx,lz,lr,ld);
@@ -324,95 +432,15 @@ export class IslandWorld {
 
   getRoadSegments() { return this.roads || []; }
 
-  isNearRoad(x, z, extra = 0) {
-    const roads = this.getRoadSegments();
-
-    for (const road of roads) {
-      const along = road.axis === 'z' ? z : x;
-      const across = road.axis === 'z' ? x : z;
-
-      if (
-        along >= road.min - extra &&
-        along <= road.max + extra &&
-        Math.abs(across - road.value) < road.width / 2 + extra
-      ) {
-        return true;
-      }
-    }
-
-    return false;
+  isNearRoad(x,z,extra=0){return this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+extra);}
+  getRoadFacingRotation(x,z){return this.getRoadFacingRotationForBuilding(x,z,0,0);}
+  getRoadFacingRotationForBuilding(x,z,width,depth){
+    let best=Infinity,rotation=0;
+    for(const r of this.roads)for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+      const d=this.roadProjection(r,x+Math.sin(a)*(depth/2+1),z+Math.cos(a)*(depth/2+1)).d;
+      if(d<best){best=d;rotation=a;}
+    }return rotation;
   }
-
-  getRoadFacingRotation(x, z) {
-    const roads = this.getRoadSegments();
-
-    let bestDistance = Infinity;
-    let bestRotation = 0;
-
-    for (const road of roads) {
-      const along = road.axis === 'z' ? z : x;
-      const across = road.axis === 'z' ? x : z;
-
-      const closestAlong = THREE.MathUtils.clamp(
-        along,
-        road.min,
-        road.max
-      );
-
-      const distance = Math.hypot(
-        along - closestAlong,
-        across - road.value
-      );
-
-      if (distance < bestDistance) {
-        bestDistance = distance;
-
-        bestRotation = road.axis === 'z'
-          ? (x > road.value ? -Math.PI / 2 : Math.PI / 2)
-          : (z > road.value ? Math.PI : 0);
-      }
-    }
-
-    return bestRotation;
-  }
-
-  getRoadFacingRotationForBuilding(x, z, width, depth) {
-    const roads = this.getRoadSegments();
-
-    let bestDistance = Infinity;
-    let bestRotation = 0;
-
-    const candidates = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-
-    for (const rotation of candidates) {
-      const frontX = x + Math.sin(rotation) * (depth / 2 + 1);
-      const frontZ = z + Math.cos(rotation) * (depth / 2 + 1);
-
-      for (const road of roads) {
-        const along = road.axis === 'z' ? frontZ : frontX;
-        const across = road.axis === 'z' ? frontX : frontZ;
-
-        const closestAlong = THREE.MathUtils.clamp(
-          along,
-          road.min,
-          road.max
-        );
-
-        const distance = Math.hypot(
-          along - closestAlong,
-          across - road.value
-        );
-
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          bestRotation = rotation;
-        }
-      }
-    }
-
-    return bestRotation;
-  }
-
   addRoad(x, z, width, length, rotation = 0) {
     const segments = Math.max(2, Math.ceil(length / 3));
     const positions = [];
@@ -460,6 +488,7 @@ export class IslandWorld {
       geometry,
       new THREE.MeshStandardMaterial({
         color: 0x45474a,
+        polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
         map: this.textures.asphalt,
         roughness: 0.95,
         side: THREE.DoubleSide
@@ -538,24 +567,11 @@ export class IslandWorld {
   }
 
   buildRoadsAndBridges() {
-    this.roads=[];
-    for(const [x,z,rx,rz,seed,kind] of this.islands){
-      if(kind===2) continue;
-      for(const axis of ['x','z']){
-        const length=(axis==='x'?rx:rz)*1.25;
-        this.roads.push({axis,value:axis==='x'?z:x,min:(axis==='x'?x:z)-length/2,max:(axis==='x'?x:z)+length/2,width:12});
-        this.addRoad(x,z,12,length,axis==='x'?Math.PI/2:0);
-      }
-    }
+    for(const r of this.roads)if(!r.bridge)this.addRoad(r.ax+r.dx*r.len/2,r.az+r.dz*r.len/2,r.width,r.len+2,Math.atan2(r.dx,r.dz));
     const mat=new THREE.MeshStandardMaterial({color:0x66686a,side:THREE.DoubleSide});
-    for(const [x,z,rx,rz,seed,kind] of this.islands.slice(1,8)){
-      const d=Math.hypot(x,z),dx=x/d,dz=z/d;
-      const mainEdge=1/Math.hypot(dx/1500,dz/1250);
-      const edge=1/Math.hypot(dx/rx,dz/rz);
-      const a=mainEdge*.69,b=d-edge*.69,len=b-a;
-      const ax=dx*a,az=dz*a,bx=dx*b,bz=dz*b;
-      const y0=Math.max(7,this.landHeight(ax,az)),y1=Math.max(7,this.landHeight(bx,bz));
-      this.bridges.push({ax,az,dx,dz,len,width:16,y0,y1});
+    for(const plan of this.bridgePlans){
+      const {ax,az,dx,dz,len,y0,y1}=plan,bx=ax+dx*len,bz=az+dz*len;
+      this.bridges.push(plan);
       const group=new THREE.Group();this.scene.add(group);
       const rail=new THREE.MeshStandardMaterial({color:0x90989b,roughness:.65});
       const paint=new THREE.MeshStandardMaterial({color:0xe6d5a4});
@@ -1042,6 +1058,7 @@ export class IslandWorld {
       const cz=tz+side*1.05;
       part(tx,.45,cz,.65,.15,.65,wood,true);
       part(tx,.85,cz+side*.26,.65,.75,.12,wood,true);
+      this.colliders[this.colliders.length-1].walkTop=true;
       for(const a of [-1,1])for(const b of [-1,1])part(tx+a*.25,.1875,cz+b*.25,.09,.375,.09,wood,true);
     }
     part(0,.025,0,2.5,.05,3.2,green);
@@ -1119,6 +1136,18 @@ export class IslandWorld {
       }
       for(let i=0;i<=10;i++){const t=i/10;part(u0+.08,level*t+.45,v1-run*t,.09,.9,.09,wood);}
       const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
+      // Continuous collision along the sloped handrail, including gaps between posts.
+      // Match each tread height; do not block the entrance or upstairs landing.
+      for(let i=0;i<steps;i++){
+        const a=v1-(i+1)*run/steps,b=v1-i*run/steps;
+        const u=u0+.08,v=(a+b)/2,w=.12,d=b-a;
+        const c=Math.cos(rotation),sn=Math.sin(rotation);
+        const wx=x+u*c+v*sn,wz=z-u*sn+v*c;
+        const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2;
+        const hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
+        const bottom=i*level/steps-.08,top=(i+1)*level/steps+.92;
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,minY:baseY+bottom,maxY:baseY+top,height:top-bottom,walkTop:false});
+      }
       // Guard the long edge and the low end of the stairwell; leave the
       // high end (v0) completely open for access to the upstairs landing.
       // Solid guard bodies and walkable caps, with matching visible heights.
@@ -1206,25 +1235,7 @@ export class IslandWorld {
 
   buildZones() {
     this.buildingLocations=[];
-    const settlements=[];
-    for(const [cx,cz,rx,rz,seed,kind] of this.islands){
-      if(kind===2)continue;
-      const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
-      for(let i=0;i<centers.length;i++){
-        const [u,v]=centers[i],x=cx+u*rx,z=cz+v*rz;
-        if(this.landHeight(x,z)<5||this.landHeight(x,z)>45)continue;
-        if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+160,ld+160)<1.4))continue;
-        const urban=kind===0&&i<2;
-        const length=urban?280:150;
-        // Local streets are registered before placing any houses.
-        for(const axis of ['x','z']){
-          const along=axis==='x'?x:z, across=axis==='x'?z:x;
-          this.roads.push({axis,value:across,min:along-length/2,max:along+length/2,width:8});
-          this.addRoad(x,z,8,length,axis==='x'?Math.PI/2:0);
-        }
-        settlements.push({x,z,urban,length,seed});
-      }
-    }
+    const settlements=this.settlements;
     for(const c of settlements){
       const n=c.urban?30:12;
       let placed=0;
@@ -1248,7 +1259,7 @@ export class IslandWorld {
     const island = this.islands[Math.floor(this.random()*8)];
     const a = this.random()*Math.PI*2, r = Math.sqrt(this.random())*.91;
     const x = island[0]+Math.cos(a)*r*island[2], z = island[1]+Math.sin(a)*r*island[3];
-    const y = this.landHeight(x,z);
+    const y = this.renderedHeight(x,z);
     if (y<4 || y>maxHeight || Math.hypot(x,z)<25 || this.isNearRoad(x,z,clearance) || this.isNearBuildings(x,z,clearance+3)) return null;
     if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+clearance,ld+clearance)<1.12)) return null;
     for(const b of this.bridges){
@@ -1380,16 +1391,26 @@ export class IslandWorld {
     }
   }
 
-  playerBlocked(x,z,y,radius,body,step=0){
+  playerBlocked(x,z,y,radius,body,step=0,fromX=x,fromZ=z){
     if(Math.hypot(x,z)>this.islandRadius-8-radius)return true;
     for(const [cx,cz,rx,rz,seed,kind] of this.islands)if(kind===2&&Math.hypot(x-cx,z-cz)<Math.max(rx,rz)*1.25+radius)return true;
     for(const c of this.nearby(this.colliderGrid,x-radius,z-radius,x+radius,z+radius,this.colliders)){
       if(c.rayOnly&&!c.ceiling)continue;
       if(y+body<=c.minY+.005||y>=c.maxY-.008)continue;
       if(c.walkTop&&c.maxY<=y+step+.005)continue;
-      if(c.stair){const dx=x-THREE.MathUtils.clamp(x,c.minX,c.maxX),dz=z-THREE.MathUtils.clamp(z,c.minZ,c.maxZ);if(dx*dx+dz*dz<.035*.035)return true;continue;}
-      const dx=x-THREE.MathUtils.clamp(x,c.minX,c.maxX),dz=z-THREE.MathUtils.clamp(z,c.minZ,c.maxZ);
-      if(dx*dx+dz*dz<radius*radius)return true;
+      // Permit movement out of an existing overlap, never deeper into it.
+      // Signed distance also distinguishes motion inside a thin collider.
+      const distance=(px,pz)=>{
+        const dx=Math.max(c.minX-px,0,px-c.maxX),dz=Math.max(c.minZ-pz,0,pz-c.maxZ);
+        if(dx||dz)return Math.hypot(dx,dz);
+        return -Math.min(px-c.minX,c.maxX-px,pz-c.minZ,c.maxZ-pz);
+      };
+      const clearance=c.stair?.035:radius;
+      const next=distance(x,z);
+      if(next>=clearance-.002)continue;
+      const before=distance(fromX,fromZ);
+      if(before<clearance && next>=before-1e-7)continue;
+      return true;
     }return false;
   }
   ceilingHeight(x,z,feet,head){
