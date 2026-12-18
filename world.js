@@ -7,7 +7,18 @@ export class IslandWorld {
     this.quality = quality;
     this.colliders = [];
     this.buildingLocations = [];
-    this.islandRadius = 1050;
+    this.islandRadius = 4000;
+    this.islands = [
+      [0,0,1500,1250,0.3,0], [-1900,-1250,540,420,1,1],
+      [450,-2050,450,360,2,1], [2050,-1350,620,480,3,1],
+      [2400,350,480,380,4,1], [1750,1800,560,440,5,1],
+      [-350,2050,650,420,6,1], [-2050,850,510,620,7,1],
+      [-1250,-1850,130,95,8,2], [2800,-550,115,85,9,2],
+      [950,2200,150,100,10,2], [-2600,1550,120,90,11,2]
+    ];
+    this.bridges = [];
+    this.floors = [];
+    this.lakes = [[650,-350,170,115,12],[-650,400,100,75,10],[100,650,90,65,10]];
     this.dummy = new THREE.Object3D();
     this.randomSeed = 82731;
 
@@ -16,6 +27,7 @@ export class IslandWorld {
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
     this.buildZones();
+    this.batchBuildingParts();
     this.buildFoliageInstanced();
     this.buildNaturalDetails();
     this.buildGroundDetails();
@@ -112,177 +124,71 @@ export class IslandWorld {
   }
 
   getTerrainHeight(x, z) {
-    const distance = Math.hypot(x, z);
-    if (distance >= this.islandRadius) return -3;
+    let h = this.landHeight(x,z);
+    for (const b of this.bridges) {
+      const t = ((x-b.ax)*b.dx+(z-b.az)*b.dz)/b.len;
+      if(t<0 || t>1) continue;
+      if(Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2) h=Math.max(h,THREE.MathUtils.lerp(b.y0,b.y1,t));
+    }
+    for(const f of this.floors){
+      const dx=x-f.x,dz=z-f.z;
+      const u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
+      if(Math.abs(u)<=f.w/2 && Math.abs(v)<=f.d/2+3){
+        const t=this.smooth(f.d/2,f.d/2+3,v);
+        h=Math.max(h,THREE.MathUtils.lerp(f.y,this.landHeight(x,z),t));
+      }
+    }
+    return h;
+  }
 
-    const edge = this.smooth(
-      this.islandRadius - 115,
-      this.islandRadius - 5,
-      distance
-    );
-
-    let h = 0;
-
-    h += Math.sin(x * 0.006) * 7;
-    h += Math.cos(z * 0.007) * 6;
-    h += Math.sin((x + z) * 0.012) * 3.5;
-    h += Math.cos((x - z) * 0.017) * 2.2;
-
-    h += this.gauss(x, z, 350, 220, 230, 190, 28);
-    h += this.gauss(x, z, -350, 300, 210, 250, 24);
-    h += this.gauss(x, z, 420, -390, 230, 220, 32);
-    h += this.gauss(x, z, -420, -350, 240, 210, 26);
-    h += this.gauss(x, z, 20, 550, 250, 180, 20);
-    h += this.gauss(x, z, -40, -570, 260, 190, 24);
-
-    h += this.gauss(x, z, -450, -780, 170, 220, 115);
-    h += this.gauss(x, z, -200, -850, 150, 190, 145);
-    h += this.gauss(x, z, 80, -790, 180, 210, 105);
-    h += this.gauss(x, z, 350, -750, 170, 220, 125);
-
-    h += this.gauss(x, z, 760, -350, 190, 170, 125);
-    h += this.gauss(x, z, 820, -70, 170, 190, 150);
-    h += this.gauss(x, z, 760, 250, 190, 190, 115);
-    h += this.gauss(x, z, 700, 520, 180, 190, 95);
-
-    h += this.gauss(x, z, -780, -300, 180, 210, 120);
-    h += this.gauss(x, z, -820, 20, 160, 180, 155);
-    h += this.gauss(x, z, -760, 350, 200, 200, 110);
-
-    h += this.gauss(x, z, -350, 800, 180, 180, 120);
-    h += this.gauss(x, z, -40, 850, 170, 190, 150);
-    h += this.gauss(x, z, 280, 800, 180, 180, 115);
-    h += this.gauss(x, z, 550, 700, 180, 170, 90);
-
-    const north = Math.exp(
-      -Math.pow((z + 820 + Math.sin(x * 0.006) * 65) / 125, 2)
-    );
-    const west = Math.exp(
-      -Math.pow((x + 820 + Math.sin(z * 0.006) * 55) / 125, 2)
-    );
-    const east = Math.exp(
-      -Math.pow((x - 820 + Math.sin(z * 0.007) * 55) / 125, 2)
-    );
-
-    h += north * 42 + west * 38 + east * 40;
-
-    h -= this.gauss(x, z, 0, -550, 260, 150, 20);
-    h -= this.gauss(x, z, 520, 20, 180, 260, 17);
-    h -= this.gauss(x, z, -500, 500, 230, 180, 18);
-
-    h *= 1 - this.smooth(0, 190, distance) * 0.18;
-    h = THREE.MathUtils.lerp(h, -2.5, edge);
-
-    return Math.max(-2.5, h);
+  landHeight(x,z) {
+    let h=-18;
+    for(const [cx,cz,rx,rz,seed,kind] of this.islands){
+      const u=(x-cx)/rx,v=(z-cz)/rz;
+      if(Math.abs(u)>1.25 || Math.abs(v)>1.25) continue;
+      const a=Math.atan2(v,u);
+      const d=Math.hypot(u,v)/(1+0.09*Math.sin(a*3+seed)+0.05*Math.cos(a*5-seed));
+      if(d>1.15) continue;
+      const inland=1-this.smooth(0.72,1.08,d);
+      let y=8+3*Math.sin(x*.009)*Math.cos(z*.008);
+      if(kind===0) y+=this.gauss(x,z,-350,-500,330,250,225)+this.gauss(x,z,20,-650,230,240,150);
+      if(kind!==0){
+        const a=seed*2.39, px=.43*Math.cos(a), pz=.43*Math.sin(a);
+        const peak=kind===2?24:75+seed*13;
+        y+=peak*Math.exp(-((u-px)**2+(v-pz)**2)*18);
+        y+=peak*.43*Math.exp(-((u-px*.4)**2+(v-pz*.4)**2)*30);
+      }
+      y+=(Math.sin(u*19+seed)*Math.cos(v*15-seed)*2.2+Math.sin(u*39+v*27)*.65)*inland;
+      h=Math.max(h,-18+(y+18)*inland);
+    }
+    for(const [cx,cz,rx,rz,level] of this.lakes){
+      const d=Math.hypot((x-cx)/rx,(z-cz)/rz);
+      if(d<1.25) h=THREE.MathUtils.lerp(level-5,h,this.smooth(.72,1.25,d));
+    }
+    return h;
   }
 
   buildTerrainAndWater() {
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(3200, 3200),
-      new THREE.MeshStandardMaterial({
-        color: 0x287fa4,
-        roughness: 0.28,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.94
-      })
-    );
-
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -3.4;
-    water.receiveShadow = true;
-    this.scene.add(water);
-
-    const segments =
-      this.quality === 'low' ? 180 :
-      this.quality === 'high' ? 420 : 280;
-
-    const geometry = new THREE.PlaneGeometry(
-      2100, 2100, segments, segments
-    );
-
-    geometry.rotateX(-Math.PI / 2);
-
-    const positions = geometry.attributes.position;
-    const colors = [];
-
-    const grass = new THREE.Color(0x657b49);
-    const lightGrass = new THREE.Color(0x87915c);
-    const sand = new THREE.Color(0xd5c18b);
-    const rock = new THREE.Color(0x777b78);
-    const snow = new THREE.Color(0xc6d0d2);
-
-    for (let i = 0; i < positions.count; i++) {
-      const x = positions.getX(i);
-      const z = positions.getZ(i);
-      const h = this.getTerrainHeight(x, z);
-
-      positions.setY(i, h);
-
-      const distance = Math.hypot(x, z);
-      const color = new THREE.Color();
-
-      if (distance > this.islandRadius - 95) {
-        color.copy(sand);
-      } else if (h > 100) {
-        color.copy(snow);
-        color.lerp(rock, this.smooth(100, 180, h) * 0.65);
-      } else if (h > 48) {
-        color.copy(rock);
-        color.lerp(lightGrass, 0.22);
-      } else {
-        color.copy(grass);
-        const variation = Math.sin(x * 0.035) * Math.cos(z * 0.035);
-        color.lerp(
-          lightGrass,
-          THREE.MathUtils.clamp(variation * 0.2 + 0.2, 0, 0.4)
-        );
+    const waterMat=new THREE.MeshStandardMaterial({color:0x197fa5,roughness:.32,metalness:.08});
+    const water=new THREE.Mesh(new THREE.PlaneGeometry(8000,8000),waterMat);
+    water.rotation.x=-Math.PI/2; water.position.y=0; this.scene.add(water);
+    const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground});
+    const n=this.quality==='low'?40:64;
+    for(let cx=-3500;cx<=3500;cx+=500) for(let cz=-3500;cz<=3500;cz+=500){
+      if(!this.islands.some(([x,z,rx,rz])=>Math.abs(cx-x)<rx*1.2+250&&Math.abs(cz-z)<rz*1.2+250)) continue;
+      const g=new THREE.PlaneGeometry(500,500,n,n); g.rotateX(-Math.PI/2); g.translate(cx,0,cz);
+      const p=g.attributes.position, uv=g.attributes.uv, colors=[];
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),z=p.getZ(i),h=this.landHeight(x,z); p.setY(i,h); uv.setXY(i,x/9,z/9);
+        const c=new THREE.Color(h< -2?0x297d83:h<3?0xd7c69a:h>175?0xd7dfe0:h>65?0x777d71:0x72934d);
+        c.multiplyScalar(.92+.08*Math.sin(x*.019+Math.cos(z*.013))); colors.push(c.r,c.g,c.b);
       }
-
-      colors.push(color.r, color.g, color.b);
+      g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
     }
-
-    geometry.setAttribute(
-      'color',
-      new THREE.Float32BufferAttribute(colors, 3)
-    );
-
-    geometry.computeVertexNormals();
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, positions.getX(i) / 5, positions.getZ(i) / 5);
-    uv.needsUpdate = true;
-
-    const terrain = new THREE.Mesh(
-      geometry,
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: this.textures.ground,
-        bumpMap: this.quality === 'low' ? null : this.textures.ground,
-        bumpScale: 0.08,
-        roughness: 0.94,
-        flatShading: false
-      })
-    );
-
-    terrain.receiveShadow = true;
-    this.scene.add(terrain);
-
-    const shore = new THREE.Mesh(
-      new THREE.RingGeometry(
-        this.islandRadius - 8,
-        this.islandRadius + 75,
-        160
-      ),
-      new THREE.MeshStandardMaterial({
-        color: 0xd1bd88,
-        roughness: 1,
-        side: THREE.DoubleSide
-      })
-    );
-
-    shore.rotation.x = -Math.PI / 2;
-    shore.position.y = -2.65;
-    this.scene.add(shore);
+    for(const [x,z,rx,rz,y] of this.lakes){
+      const m=new THREE.Mesh(new THREE.CircleGeometry(1,64),waterMat);m.rotation.x=-Math.PI/2;m.scale.set(rx*.85,rz*.85,1);m.position.set(x,y-2,z);this.scene.add(m);
+    }
   }
 
   getFootprintHeights(x, z, width, depth, rotation = 0) {
@@ -314,25 +220,7 @@ export class IslandWorld {
     return { min, max };
   }
 
-  getRoadSegments() {
-    return [
-      { axis: 'z', value: 0, min: -380, max: 380, width: 14 },
-      { axis: 'x', value: 0, min: -380, max: 380, width: 14 },
-
-      { axis: 'z', value: 0, min: -520, max: -140, width: 10 },
-      { axis: 'z', value: 0, min: 140, max: 520, width: 10 },
-      { axis: 'x', value: 0, min: -520, max: -140, width: 10 },
-      { axis: 'x', value: 0, min: 140, max: 520, width: 10 },
-
-      { axis: 'z', value: 0, min: -755, max: -425, width: 9 },
-      { axis: 'z', value: 0, min: 425, max: 755, width: 9 },
-      { axis: 'x', value: 0, min: -755, max: -425, width: 9 },
-      { axis: 'x', value: 0, min: 425, max: 755, width: 9 },
-      { axis: 'z', value: 0, min: 362.5, max: 437.5, width: 18 }
-
-
-    ];
-  }
+  getRoadSegments() { return this.roads || []; }
 
   isNearRoad(x, z, extra = 0) {
     const roads = this.getRoadSegments();
@@ -548,59 +436,28 @@ export class IslandWorld {
   }
 
   buildRoadsAndBridges() {
-    this.addRoad(0, 0, 14, 760, 0);
-    this.addRoad(0, 0, 14, 760, Math.PI / 2);
-
-    this.addRoad(0, -330, 10, 380, 0);
-    this.addRoad(0, 330, 10, 380, 0);
-    this.addRoad(-330, 0, 10, 380, Math.PI / 2);
-    this.addRoad(330, 0, 10, 380, Math.PI / 2);
-
-    this.addRoad(0, -590, 9, 330, 0);
-    this.addRoad(0, 590, 9, 330, 0);
-    this.addRoad(-590, 0, 9, 330, Math.PI / 2);
-    this.addRoad(590, 0, 9, 330, Math.PI / 2);
-
-    this.addRoadMarkings(0, 0, 760, 0);
-    this.addRoadMarkings(0, 0, 760, Math.PI / 2);
-
-    const bridgeGround = this.getTerrainHeight(0, 400);
-    const bridgeBase = bridgeGround + 1;
-
-    const bridge = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 1.2, 75),
-      new THREE.MeshStandardMaterial({
-        color: 0x686b6b,
-        roughness: 0.82
-      })
-    );
-
-    bridge.position.set(0, bridgeBase, 400);
-    bridge.castShadow = true;
-    bridge.receiveShadow = true;
-    this.scene.add(bridge);
-
-    for (const side of [-1, 1]) {
-      const barrier = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 2.1, 75),
-        new THREE.MeshStandardMaterial({ color: 0x45494b })
-      );
-
-      barrier.position.set(side * 9, bridgeBase + 1.55, 400);
-      this.scene.add(barrier);
+    this.roads=[];
+    for(const [x,z,rx,rz,seed,kind] of this.islands){
+      if(kind===2) continue;
+      for(const axis of ['x','z']){
+        const length=(axis==='x'?rx:rz)*1.25;
+        this.roads.push({axis,value:axis==='x'?z:x,min:(axis==='x'?x:z)-length/2,max:(axis==='x'?x:z)+length/2,width:12});
+        this.addRoad(x,z,12,length,axis==='x'?Math.PI/2:0);
+      }
     }
-
-    for (const z of [370, 400, 430]) {
-      const ground = this.getTerrainHeight(0, z);
-      const height = Math.max(1, bridgeBase - ground);
-
-      const support = new THREE.Mesh(
-        new THREE.BoxGeometry(2.5, height, 2.5),
-        new THREE.MeshStandardMaterial({ color: 0x55595a })
-      );
-
-      support.position.set(0, ground + height / 2, z);
-      this.scene.add(support);
+    const mat=new THREE.MeshStandardMaterial({color:0x66686a,side:THREE.DoubleSide});
+    for(const [x,z,rx,rz,seed,kind] of this.islands.slice(1,8)){
+      const d=Math.hypot(x,z),dx=x/d,dz=z/d;
+      const mainEdge=1/Math.hypot(dx/1500,dz/1250);
+      const edge=1/Math.hypot(dx/rx,dz/rz);
+      const a=mainEdge*.69,b=d-edge*.69,len=b-a;
+      const ax=dx*a,az=dz*a,bx=dx*b,bz=dz*b;
+      const y0=Math.max(7,this.landHeight(ax,az)),y1=Math.max(7,this.landHeight(bx,bz));
+      this.bridges.push({ax,az,dx,dz,len,width:16,y0,y1});
+      const g=new THREE.BufferGeometry(); const v=[];
+      for(const [px,pz,y] of [[ax,az,y0],[bx,bz,y1]]) for(const side of [-1,1]) v.push(px+dz*8*side,y+.08,pz-dx*8*side);
+      g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex([0,1,2,1,3,2]);g.computeVertexNormals();this.scene.add(new THREE.Mesh(g,mat));
+      for(let t=0;t<1;t+=80/len){const y=THREE.MathUtils.lerp(y0,y1,t);const m=new THREE.Mesh(new THREE.BoxGeometry(3,y+10,3),mat);m.position.set(ax+dx*len*t,(y-10)/2,az+dz*len*t);this.scene.add(m);}
     }
   }
 
@@ -735,375 +592,57 @@ export class IslandWorld {
       0.07, height, 0.07, frame, rotation);
   }
 
-  addBuildingDetails(group, width, depth, height, style, materials) {
-    const { trim, dark, glass, frame, sill, roof, accent } = materials;
-
-    const frontZ = depth / 2;
-    const floors = Math.max(1, Math.floor(height / 4.2));
-    const windowRows = Math.min(5, floors);
-
-    // أعمدة الواجهات.
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        this.createBuildingPart(
-          group,
-          sx * (width / 2 - 0.3),
-          height / 2,
-          sz * (depth / 2 - 0.3),
-          0.55,
-          height + 0.15,
-          0.55,
-          trim
-        );
-      }
-    }
-
-    // حواف الطوابق.
-    for (let level = 1; level < floors; level++) {
-      const y = level * 4.2;
-
-      this.createBuildingPart(
-        group, 0, y, 0,
-        width + 0.45, 0.18, depth + 0.45,
-        trim
-      );
-    }
-
-    // الشبابيك الأمامية والخلفية.
-    for (let row = 0; row < windowRows; row++) {
-      const y = 2.7 + row * 4.2;
-      if (y + 1.1 > height - 0.35) continue;
-
-      const columns = Math.max(1, Math.floor(width / 4.5));
-
-      for (let col = 0; col < columns; col++) {
-        const px = -width / 2 + (col + 0.5) * width / columns;
-        const ww = Math.min(2.1, width / columns * 0.52);
-        const wh = style === 'villa' ? 2.2 : 1.8;
-
-        if (row === 0 && Math.abs(px) < 1.8) continue;
-
-        this.addWindow(
-          group, px, y, frontZ + 0.12,
-          ww, wh, 0, materials
-        );
-
-        this.addWindow(
-          group, px, y, -depth / 2 - 0.12,
-          ww, wh, Math.PI, materials
-        );
-      }
-    }
-
-    // شبابيك الجوانب.
-    for (let row = 0; row < windowRows; row++) {
-      const y = 2.7 + row * 4.2;
-      if (y + 1.1 > height - 0.35) continue;
-
-      for (const side of [-1, 1]) {
-        const count = Math.max(1, Math.floor(depth / 6));
-
-        for (let i = 0; i < count; i++) {
-          const pz = -depth / 2 + (i + 0.5) * depth / count;
-
-          this.addWindow(
-            group,
-            side * (width / 2 + 0.12),
-            y,
-            pz,
-            1.45,
-            1.8,
-            side * Math.PI / 2,
-            materials
-          );
+  addBuildingDetails(g,w,d,h,style,m) {
+    const part=(x,y,z,a,b,c,mat)=>this.createBuildingPart(g,x,y,z,a,b,c,mat);
+    const front=d/2;
+    const floors=Math.max(1,Math.floor(h/3.6));
+    for(let f=0;f<floors;f++){
+      const y=(f+.58)*h/floors;
+      for(const side of [-1,1]){
+        const n=Math.max(2,Math.floor(w/4));
+        for(let j=0;j<n;j++){
+          const x=(j+.5)*w/n-w/2;
+          if(side===1 && f===0 && Math.abs(x)<2.2)continue;
+          this.addWindow(g,x,y,side*(front+.1),Math.min(2.4,w/n*.68),1.65,side===1?0:Math.PI,m);
         }
+        const k=Math.max(1,Math.floor(d/5));
+        for(let j=0;j<k;j++)this.addWindow(g,side*(w/2+.1),y,(j+.5)*d/k-d/2,1.8,1.65,side*Math.PI/2,m);
       }
+      if(f>0)part(0,f*h/floors,0,w+.35,.16,d+.35,m.trim);
     }
-
-    // الباب الرئيسي.
-    const doorWidth = Math.min(2.25, width * 0.2);
-    const doorHeight = Math.min(3.2, height * 0.48);
-    const doorZ = frontZ + 0.19;
-
-    this.createBuildingPart(
-      group, 0, doorHeight / 2, doorZ,
-      doorWidth, doorHeight, 0.22,
-      dark
-    );
-
-    // إطار الباب.
-    for (const side of [-1, 1]) {
-      this.createBuildingPart(
-        group,
-        side * (doorWidth / 2 + 0.16),
-        doorHeight / 2,
-        doorZ - 0.05,
-        0.22,
-        doorHeight + 0.18,
-        0.3,
-        trim
-      );
-    }
-
-    this.createBuildingPart(
-      group, 0, doorHeight + 0.12, doorZ - 0.05,
-      doorWidth + 0.55, 0.25, 0.3,
-      trim
-    );
-
-    // مقبض الباب.
-    this.createBuildingPart(
-      group,
-      doorWidth * 0.32,
-      1.35,
-      doorZ + 0.14,
-      0.1, 0.28, 0.08,
-      accent
-    );
-
-    // مظلة المدخل.
-    this.createBuildingPart(
-      group, 0, doorHeight + 0.48, frontZ + 0.85,
-      Math.min(width * 0.65, 5.5), 0.25, 1.5,
-      dark
-    );
-
-    // درج صغير متدرج ومتصل بمدخل المبنى.
-    const stairWidth = Math.min(3.1, doorWidth * 1.45);
-    const stepCount = 3;
-    const stepDepth = 0.34;
-
-    // حساب ارتفاع الأرض أمام المدخل.
-    const frontWorldX = group.position.x +
-      Math.sin(group.rotation.y) * (depth / 2 + 0.55);
-
-    const frontWorldZ = group.position.z +
-      Math.cos(group.rotation.y) * (depth / 2 + 0.55);
-
-    const groundY = this.getTerrainHeight(frontWorldX, frontWorldZ);
-    const bottomY = groundY - group.position.y;
-
-    // رفض الدرج الطويل جداً بصرياً، مع الحفاظ على حد آمن.
-    const stairDrop = THREE.MathUtils.clamp(
-      -bottomY,
-      0.12,
-      0.65
-    );
-
-    for (let i = 0; i < stepCount; i++) {
-      const topY = -stairDrop * (i / stepCount);
-      const stepHeight = Math.max(0.12, topY - bottomY);
-
-      this.createBuildingPart(
-        group,
-        0,
-        bottomY + stepHeight / 2,
-        frontZ + 0.30 + i * stepDepth,
-        stairWidth,
-        stepHeight,
-        stepDepth,
-        sill
-      );
-    }
-
-    // بسطة صغيرة في نهاية الدرج.
-    this.createBuildingPart(
-      group,
-      0,
-      bottomY + 0.06,
-      frontZ + 1.42,
-      stairWidth + 0.25,
-      0.12,
-      0.48,
-      sill
-    );
-
-    // السطح.
-    const roofY = height + 0.22;
-
-    this.createBuildingPart(
-      group, 0, roofY, 0,
-      width + 0.9, 0.42, depth + 0.9,
-      roof
-    );
-
-    // سور السطح.
-    const parapet = 0.8;
-
-    this.createBuildingPart(
-      group, 0, roofY + 0.55, depth / 2,
-      width + 0.9, parapet, 0.3,
-      trim
-    );
-
-    this.createBuildingPart(
-      group, 0, roofY + 0.55, -depth / 2,
-      width + 0.9, parapet, 0.3,
-      trim
-    );
-
-    this.createBuildingPart(
-      group, width / 2, roofY + 0.55, 0,
-      0.3, parapet, depth + 0.9,
-      trim
-    );
-
-    this.createBuildingPart(
-      group, -width / 2, roofY + 0.55, 0,
-      0.3, parapet, depth + 0.9,
-      trim
-    );
-
-    // تفاصيل البيوت الريفية.
-    if (style === 'rural') {
-      const ridgeHeight = 2.4;
-
-      const roofLeft = this.createBuildingPart(
-        group, -width * 0.25, height + 1.05, 0,
-        width * 0.55, 0.22, depth + 1.1,
-        accent,
-        Math.PI / 2
-      );
-
-      roofLeft.rotation.z = -0.18;
-
-      const roofRight = this.createBuildingPart(
-        group, width * 0.25, height + 1.05, 0,
-        width * 0.55, 0.22, depth + 1.1,
-        accent,
-        Math.PI / 2
-      );
-
-      roofRight.rotation.z = 0.18;
-
-      this.createBuildingPart(
-        group, 0, height + ridgeHeight * 0.55, 0,
-        0.45, 0.45, depth + 1.2,
-        accent
-      );
-
-      this.createBuildingPart(
-        group,
-        width * 0.28,
-        height + 1.55,
-        -depth * 0.2,
-        0.8, 2.5, 0.8,
-        trim
-      );
-    }
-
-    // تفاصيل الفلل.
-    if (style === 'villa') {
-      const balconyY = height * 0.55;
-
-      this.createBuildingPart(
-        group, 0, balconyY - 0.9, frontZ + 0.9,
-        width * 0.58, 0.2, 1.7,
-        sill
-      );
-
-      this.createBuildingPart(
-        group, 0, balconyY - 0.25, frontZ + 1.7,
-        width * 0.58, 0.12, 0.12,
-        dark
-      );
-
-      for (let i = -3; i <= 3; i++) {
-        this.createBuildingPart(
-          group,
-          i * (width * 0.58 / 6),
-          balconyY - 0.55,
-          frontZ + 1.7,
-          0.1, 0.65, 0.1,
-          dark
-        );
+    part(0,1.35,front+.13,2.2,2.7,.22,m.dark);
+    part(0,2.85,front+.2,2.8,.24,.5,m.trim);
+    part(0,3.1,front+.8,3.6,.2,1.8,m.accent);
+    for(const x of [-1.5,1.5])part(x,1.5,front+.18,.22,3,.3,m.trim);
+    if(style==='rural'||style==='industrial'){
+      const rise=style==='rural'?w*.22:w*.10;
+      const angle=Math.atan2(rise,w/2+.5);
+      const span=Math.hypot(w/2+.5,rise);
+      for(const side of [-1,1]){
+        const roof=part(side*(w/4+.25),h+rise/2,0,span,.28,d+1.2,m.accent);
+        roof.rotation.z=-side*angle;
       }
-
-      for (const side of [-1, 1]) {
-        this.createBuildingPart(
-          group,
-          side * width * 0.34,
-          2.1,
-          frontZ + 0.55,
-          0.32, 4.2, 0.32,
-          trim
-        );
+      const shape=new THREE.Shape();shape.moveTo(-w/2,0);shape.lineTo(w/2,0);shape.lineTo(0,rise);shape.closePath();
+      const geo=new THREE.ShapeGeometry(shape);
+      for(const side of [-1,1]){const mesh=new THREE.Mesh(geo,m.body);mesh.position.set(0,h,side*d/2);mesh.rotation.y=side===1?0:Math.PI;g.add(mesh);}
+      if(style==='rural')part(w*.24,h+rise*.65,-d*.25,.85,2.8,.85,m.trim);
+      else part(0,2.3,front+.25,w*.55,4.6,.35,m.dark);
+    }else{
+      part(0,h+.2,0,w+.8,.4,d+.8,m.roof);
+      for(const side of [-1,1]){
+        part(0,h+.65,side*d/2,w+.6,.65,.22,m.trim);
+        part(side*w/2,h+.65,0,.22,.65,d+.6,m.trim);
       }
-    }
-
-    // واجهات المحلات.
-    if (style === 'urban') {
-      this.createBuildingPart(
-        group, 0, 1.65, frontZ + 0.16,
-        width * 0.48, 2.6, 0.12,
-        glass
-      );
-
-      this.createBuildingPart(
-        group, 0, 3.1, frontZ + 0.28,
-        width * 0.58, 0.35, 0.5,
-        accent
-      );
-
-      this.createBuildingPart(
-        group, 0, 3.55, frontZ + 0.32,
-        width * 0.58, 0.45, 0.18,
-        dark
-      );
-    }
-
-    // أبواب المستودعات.
-    if (style === 'industrial') {
-      this.createBuildingPart(
-        group, 0, Math.min(height * 0.34, 2.5), frontZ + 0.18,
-        width * 0.58, Math.min(height * 0.65, 4.5), 0.25,
-        dark
-      );
-
-      for (let i = -2; i <= 2; i++) {
-        this.createBuildingPart(
-          group,
-          i * 1.1,
-          Math.min(height * 0.34, 2.5),
-          frontZ + 0.34,
-          0.08,
-          Math.min(height * 0.62, 4.1),
-          0.08,
-          trim
-        );
+      for(let f=1;f<floors;f++){
+        const y=f*h/floors;
+        part(0,y,front+.8,w*.65,.22,1.7,m.trim);
+        part(0,y+.6,front+1.6,w*.65,1,.09,m.glass);
       }
-
-      for (let i = -1; i <= 1; i++) {
-        this.createBuildingPart(
-          group,
-          i * 2.2,
-          height * 0.78,
-          frontZ + 0.16,
-          1.1, 0.55, 0.18,
-          dark
-        );
+      part(-w*.25,h+.9,-d*.25,2.4,1.4,2.4,m.dark);
+      if(style==='urban'){
+        for(const side of [-1,1])part(side*w*.27,1.55,front+.25,w*.32,2.6,.2,m.glass);
+        part(0,3.25,front+.55,w*.9,.35,1.1,m.accent);
       }
-    }
-
-    // خزانات المياه.
-    if (style === 'urban' || style === 'villa') {
-      const tank = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.9, 0.9, 1.8, 12),
-        new THREE.MeshStandardMaterial({
-          color: 0x526b78,
-          roughness: 0.55,
-          metalness: 0.25
-        })
-      );
-
-      tank.position.set(
-        width * 0.22,
-        roofY + 1.55,
-        -depth * 0.18
-      );
-
-      tank.castShadow = true;
-      group.add(tank);
     }
   }
 
@@ -1219,10 +758,13 @@ export class IslandWorld {
       x, z, width, depth, rotation
     );
 
-    if (heights.max > 75) return false;
+    if (heights.min < 4 || heights.max > 75) return false;
+    const margin=Math.hypot(width,depth)/2+4;
+    if(this.lakes.some(([cx,cz,rx,rz])=>Math.hypot((x-cx)/(rx+margin),(z-cz)/(rz+margin))<1.25))return false;
+    if(this.bridges.some(b=>{const t=(x-b.ax)*b.dx+(z-b.az)*b.dz;return t>-margin&&t<b.len+margin&&Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2+margin;}))return false;
 
     // تجنب الأراضي شديدة الانحدار.
-    if (heights.max - heights.min > 8) return false;
+    if (heights.max - heights.min > 1.2) return false;
 
     // لا نسمح بأن تكون واجهة المدخل على حافة منحدر شديد.
     const frontX = x + Math.sin(rotation) * (depth / 2 + 0.55);
@@ -1230,7 +772,7 @@ export class IslandWorld {
 
     const frontHeight = this.getTerrainHeight(frontX, frontZ);
 
-    if (heights.max - frontHeight > 8) return false;
+    if (Math.abs(heights.max - frontHeight) > 0.9) return false;
 
     return true;
   }
@@ -1325,52 +867,50 @@ export class IslandWorld {
 
     const materials = this.getBuildingMaterials(style, color);
 
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(width, height, depth),
-      materials.body
-    );
-
-    // Scale each face UV by its real dimensions.
-    const uv = body.geometry.attributes.uv;
-    for (let face = 0; face < 6; face++) {
-      const w = face < 2 ? depth : width;
-      const h = face === 2 || face === 3 ? depth : height;
-      for (let j = 0; j < 4; j++) {
-        const i = face * 4 + j;
-        uv.setXY(i, uv.getX(i) * w / 3, uv.getY(i) * h / 3);
+    // Hollow, walkable ground floor; walls have individual colliders.
+    const door=3.0, wall=.32, H=height;
+    const part=(lx,y,lz,w,h,d,mat,solid=false)=>{
+      this.createBuildingPart(group,lx,y,lz,w,h,d,mat);
+      if(solid){
+        const c=Math.cos(rotation),sn=Math.sin(rotation);
+        const wx=x+lx*c+lz*sn,wz=z-lx*sn+lz*c;
+        const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2,hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
+        this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2});
+      }
+    };
+    part(0,-.08,0,width,.16,depth,materials.sill);
+    this.floors.push({x,z,w:width,d:depth,r:rotation,y:baseY});
+    part(0,H/2,-depth/2,width,H,wall,materials.body,true);
+    for(const side of [-1,1]){
+      part(side*width/2,H/2,0,wall,H,depth,materials.body,true);
+      part(side*(width+door)/4,H/2,depth/2,(width-door)/2,H,wall,materials.body,true);
+      part(side*(door/2+.12),1.65,depth/2+.2,.24,3.3,.35,materials.trim);
+      for(let j=0;j<Math.floor(depth/5);j++){
+        const zz=-depth/2+2.5+j*5;
+        this.addWindow(group,side*(width/2+.19),2.5,zz,1.5,1.6,side*Math.PI/2,materials);
       }
     }
-    uv.needsUpdate = true;
-    body.position.y = height / 2;
-    body.castShadow = true;
-    body.receiveShadow = true;
-
-    group.add(body);
-
-    this.addBuildingDetails(
-      group,
-      width,
-      depth,
-      height,
-      style,
-      materials
-    );
-
-    const halfX =
-      Math.abs(Math.cos(rotation)) * width / 2 +
-      Math.abs(Math.sin(rotation)) * depth / 2;
-
-    const halfZ =
-      Math.abs(Math.sin(rotation)) * width / 2 +
-      Math.abs(Math.cos(rotation)) * depth / 2;
-
-    this.colliders.push({
-      minX: x - halfX,
-      maxX: x + halfX,
-      minZ: z - halfZ,
-      maxZ: z + halfZ,
-      height: baseY + height - footprint.min
-    });
+    part(0,(H+3.3)/2,depth/2,door,H-3.3,wall,materials.body,true);
+    this.colliders[this.colliders.length-1].rayOnly=true;
+    part(0,3.4,depth/2+.2,door+.5,.22,.4,materials.trim);
+    part(0,H+.15,0,width+.8,.3,depth+.8,materials.roof);
+    if(style==='rural'){
+      for(const side of [-1,1]){
+        const roof=this.createBuildingPart(group,side*width/4,H+width*.12,0,width*.57,.28,depth+1.3,materials.accent);
+        roof.rotation.z=-side*.42;
+      }
+      part(width*.3,H+2, -depth*.25,.8,3,.8,materials.trim);
+    }
+    for(let y=2.5;y<H-1;y+=4.2){
+      for(const side of [-1,1]){
+        this.addWindow(group,side*width*.29,y,depth/2+.19,1.8,1.6,0,materials);
+        this.addWindow(group,side*width*.29,y,-depth/2-.19,1.8,1.6,Math.PI,materials);
+      }
+    }
+    // Interior furniture and open central aisle.
+    part(-width*.32,.55,-depth*.25,2.4,1.1,1.1,materials.dark,true);
+    part(width*.32,.45,-depth*.25,2.2,.9,1.4,materials.accent,true);
+    part(0,.12,depth/2+1.1,door,.24,2.2,materials.sill);
 
     this.buildingLocations.push({
       x,
@@ -1381,122 +921,66 @@ export class IslandWorld {
     return true;
   }
 
-  buildZones() {
-    this.buildingLocations = [];
-
-    // البلدة المركزية: مواقع خارج الشوارع.
-    const centralTown = [
-      [-55, -55], [-105, -55], [-155, -55],
-      [55, -55], [105, -55], [155, -55],
-      [-55, 55], [-105, 55], [-155, 55],
-      [55, 55], [105, 55], [155, 55]
-    ];
-
-    for (let i = 0; i < centralTown.length; i++) {
-      const [x, z] = centralTown[i];
-
-      const type =
-        i % 5 === 0 ? 'villa' :
-        i % 4 === 0 ? 'urban' :
-        'rural';
-
-      this.placeRandomBuilding(x, z, type);
-    }
-
-    // مبانٍ متنوعة حول الجزيرة.
-    let placed = 0;
-    let attempts = 0;
-
-    const targetBuildings = 48;
-
-    while (placed < targetBuildings && attempts < 5000) {
-      attempts++;
-
-      const angle = this.random() * Math.PI * 2;
-      const radius = this.randomRange(230, 850);
-
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-
-      const roll = this.random();
-
-      const type =
-        roll > 0.88 ? 'villa' :
-        roll > 0.68 ? 'urban' :
-        roll > 0.52 ? 'industrial' :
-        'rural';
-
-      if (this.placeRandomBuilding(x, z, type)) {
-        placed++;
+  batchBuildingParts() {
+    const batches=new Map();
+    const unit=new THREE.BoxGeometry(1,1,1);
+    for(const g of this.scene.children){
+      if(!g.isGroup)continue;
+      g.updateMatrixWorld(true);
+      for(const m of [...g.children]){
+        if(!m.isMesh||m.geometry.type!=='BoxGeometry'||m.material.map||!m.material.isMeshStandardMaterial)continue;
+        const key=m.material.color.getHex()+':'+m.material.roughness+':'+m.material.metalness+':'+m.material.emissive.getHex();
+        if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
+        const p=m.geometry.parameters;
+        batches.get(key).items.push(m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)));
+        g.remove(m);m.geometry.dispose();
       }
     }
-
-    // مستودعات وحاويات صناعية.
-    const containerColors = [
-      0x9b453c, 0x315b75, 0x777b45, 0x9a7840
-    ];
-
-    for (let i = 0; i < 12; i++) {
-      const x = 300 + (i % 4) * 20;
-      const z = -100 + Math.floor(i / 4) * 23;
-
-      this.addBoxObstacle(
-        x, z, 15, 7, 6,
-        containerColors[i % containerColors.length]
-      );
+    for(const {mat,items} of batches.values()){
+      const mesh=new THREE.InstancedMesh(unit,mat,items.length);
+      items.forEach((m,i)=>mesh.setMatrixAt(i,m));
+      mesh.castShadow=this.quality!=='low';mesh.receiveShadow=true;
+      mesh.instanceMatrix.needsUpdate=true;this.scene.add(mesh);
     }
+  }
 
-    // أبراج مراقبة.
-    const towers = [
-      [-570, -400],
-      [570, -420],
-      [-580, 420],
-      [580, 430]
-    ];
-
-    for (const [x, z] of towers) {
-      const tower = this.addBoxObstacle(
-        x, z, 9, 9, 30, 0x777b80
-      );
-
-      const top = new THREE.Mesh(
-        new THREE.CylinderGeometry(6, 7, 3, 8),
-        new THREE.MeshStandardMaterial({ color: 0x393d40 })
-      );
-
-      top.position.set(
-        x,
-        tower.userData.baseY + 31.5,
-        z
-      );
-
-      this.scene.add(top);
+  buildZones() {
+    this.buildingLocations=[];
+    const settlements=[];
+    for(const [cx,cz,rx,rz,seed,kind] of this.islands){
+      if(kind===2)continue;
+      const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
+      for(let i=0;i<centers.length;i++){
+        const [u,v]=centers[i],x=cx+u*rx,z=cz+v*rz;
+        if(this.landHeight(x,z)<5||this.landHeight(x,z)>45)continue;
+        if(this.lakes.some(([lx,lz,lr,ld])=>Math.hypot((x-lx)/(lr+160),(z-lz)/(ld+160))<1))continue;
+        const urban=kind===0&&i<2;
+        const length=urban?280:150;
+        // Local streets are registered before placing any houses.
+        for(const axis of ['x','z']){
+          const along=axis==='x'?x:z, across=axis==='x'?z:x;
+          this.roads.push({axis,value:across,min:along-length/2,max:along+length/2,width:8});
+          this.addRoad(x,z,8,length,axis==='x'?Math.PI/2:0);
+        }
+        settlements.push({x,z,urban,length,seed});
+      }
     }
-
-    // صخور كبيرة.
-    for (let i = 0; i < 35; i++) {
-      const angle = i * 2.399;
-      const radius = 470 + (i % 5) * 65;
-
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      const h = this.getTerrainHeight(x, z);
-
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(5 + (i % 4) * 2, 0),
-        new THREE.MeshStandardMaterial({
-          color: 0x777b78,
-          roughness: 1
-        })
-      );
-
-      rock.position.set(x, h + 3, z);
-      rock.rotation.set(i * 0.4, i * 0.7, i * 0.2);
-      rock.scale.y = 0.7 + (i % 3) * 0.25;
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-
-      this.scene.add(rock);
+    for(const c of settlements){
+      const n=c.urban?30:12;
+      let placed=0;
+      for(let j=0;j<400&&placed<n;j++){
+        const axis=j%2,side=j%4<2?-1:1;
+        const along=this.randomRange(-c.length*.46,c.length*.46);
+        const offset=side*this.randomRange(22,40);
+        const x=c.x+(axis?along:offset),z=c.z+(axis?offset:along);
+        const type=c.urban?(this.random()<.7?'urban':'villa'):(this.random()<.16?'villa':'rural');
+        if(this.placeRandomBuilding(x,z,type))placed++;
+      }
+    }
+    for(let j=0,placed=0;j<1500&&placed<35;j++){
+      const [cx,cz,rx,rz]=this.islands[Math.floor(this.random()*8)];
+      const x=cx+this.randomRange(-.65,.65)*rx,z=cz+this.randomRange(-.65,.65)*rz;
+      if(this.placeRandomBuilding(x,z,this.random()<.2?'industrial':'rural'))placed++;
     }
   }
 
@@ -1538,17 +1022,17 @@ export class IslandWorld {
       attempts++;
 
       const angle = this.random() * Math.PI * 2;
-      const radius = 180 + this.random() * 780;
-
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+      const island=this.islands[Math.floor(this.random()*8)];
+      const radius=Math.sqrt(this.random())*.88;
+      const x=island[0]+Math.cos(angle)*radius*island[2];
+      const z=island[1]+Math.sin(angle)*radius*island[3];
 
       if (Math.hypot(x, z) > this.islandRadius - 100) continue;
       if (this.isNearRoad(x, z, 2)) continue;
       if (this.isNearBuildings(x, z, 15)) continue;
 
       const y = this.getTerrainHeight(x, z);
-      if (y > 105) continue;
+      if (y < 4 || y > 105) continue;
 
       const scale = 0.75 + this.random() * 0.9;
       const rotation = this.random() * Math.PI * 2;
@@ -1602,16 +1086,17 @@ export class IslandWorld {
       attempts++;
 
       const angle = this.random() * Math.PI * 2;
-      const radius = 130 + this.random() * 830;
-
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+      const island=this.islands[Math.floor(this.random()*8)];
+      const radius=Math.sqrt(this.random())*.88;
+      const x=island[0]+Math.cos(angle)*radius*island[2];
+      const z=island[1]+Math.sin(angle)*radius*island[3];
 
       if (radius > this.islandRadius - 90) continue;
       if (this.isNearRoad(x, z, 2)) continue;
       if (this.isNearBuildings(x, z, 8)) continue;
 
       const y = this.getTerrainHeight(x, z);
+      if (y < 3) continue;
       const scale = 1 + this.random() * 5;
 
       this.dummy.position.set(x, y + scale * 0.35, z);
@@ -1661,17 +1146,17 @@ export class IslandWorld {
       attempts++;
 
       const angle = this.random() * Math.PI * 2;
-      const radius = 30 + this.random() * 950;
-
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+      const island=this.islands[Math.floor(this.random()*8)];
+      const radius=Math.sqrt(this.random())*.88;
+      const x=island[0]+Math.cos(angle)*radius*island[2];
+      const z=island[1]+Math.sin(angle)*radius*island[3];
 
       if (radius > this.islandRadius - 100) continue;
       if (this.isNearRoad(x, z, 2)) continue;
       if (this.isNearBuildings(x, z, 12)) continue;
 
       const y = this.getTerrainHeight(x, z);
-      if (y > 110) continue;
+      if (y < 4 || y > 110) continue;
 
       this.dummy.position.set(x, y + 0.35, z);
       this.dummy.rotation.set(0, this.random() * Math.PI, 0);
@@ -1696,7 +1181,14 @@ export class IslandWorld {
       pos.z *= factor;
     }
 
+    for(const [x,z,rx,rz,seed,kind] of this.islands){
+      if(kind!==2) continue;
+      const dx=pos.x-x,dz=pos.z-z, limit=Math.max(rx,rz)*1.25+radius;
+      const d=Math.hypot(dx,dz);
+      if(d<limit){pos.x=x+(d?dx/d:1)*limit;pos.z=z+(d?dz/d:0)*limit;}
+    }
     for (const c of this.colliders) {
+      if(c.rayOnly) continue;
       const closestX = THREE.MathUtils.clamp(
         pos.x, c.minX, c.maxX
       );
@@ -1736,35 +1228,20 @@ export class IslandWorld {
     return pos;
   }
 
-  checkRayBlocked(origin, target) {
-    const dx = target.x - origin.x;
-    const dy = target.y - origin.y;
-    const dz = target.z - origin.z;
-
-    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const steps = Math.max(2, Math.ceil(distance / 4));
-
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-
-      const x = origin.x + dx * t;
-      const y = origin.y + dy * t;
-      const z = origin.z + dz * t;
-
-      for (const c of this.colliders) {
-        if (
-          x >= c.minX &&
-          x <= c.maxX &&
-          z >= c.minZ &&
-          z <= c.maxZ
-        ) {
-          const ground = this.getTerrainHeight(x, z);
-
-          if (y <= ground + c.height) return true;
-        }
+  checkRayBlocked(origin,target){
+    for(const c of this.colliders){
+      const ground=this.landHeight((c.minX+c.maxX)/2,(c.minZ+c.maxZ)/2);
+      const bounds=[[c.minX,c.maxX],[c.minY??ground,c.maxY??ground+c.height],[c.minZ,c.maxZ]];
+      let lo=0,hi=1;
+      for(let i=0;i<3;i++){
+        const k=['x','y','z'][i],o=origin[k],d=target[k]-o,[a,b]=bounds[i];
+        if(Math.abs(d)<1e-9){if(o<a||o>b){lo=2;break;}continue;}
+        const t1=(a-o)/d,t2=(b-o)/d;
+        lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));
+        if(lo>hi)break;
       }
+      if(lo<=hi&&hi>0.0001&&lo<.9999)return true;
     }
-
     return false;
   }
 }
