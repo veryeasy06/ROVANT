@@ -11,6 +11,7 @@ export class IslandWorld {
     this.dummy = new THREE.Object3D();
     this.randomSeed = 82731;
 
+    this.textures = this.createSurfaceTextures();
     this.setupLighting();
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
@@ -18,6 +19,46 @@ export class IslandWorld {
     this.buildFoliageInstanced();
     this.buildNaturalDetails();
     this.buildGroundDetails();
+  }
+
+  createSurfaceTextures() {
+    // Shared seamless procedural textures; no external downloads.
+    const make = (kind) => {
+      const canvas = document.createElement('canvas');
+      const n = this.quality === 'low' ? 128 : 256;
+      canvas.width = canvas.height = n;
+      const ctx = canvas.getContext('2d');
+      const image = ctx.createImageData(n, n);
+      let seed = 137;
+      const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const u = x / n, v = y / n;
+          const waves = Math.sin(u * Math.PI * 8) * Math.cos(v * Math.PI * 6);
+          let a = 215 + waves * 12 + (rand() - 0.5) * 38;
+          if (kind === 'ground') a = 180 + waves * 24 + (rand() - 0.5) * 65;
+          if (kind === 'asphalt') a = 205 + (rand() - 0.5) * 65;
+          if (kind === 'brick') {
+            const row = Math.floor(v * 8);
+            const bx = (u * 4 + (row % 2) * 0.5) % 1;
+            const by = (v * 8) % 1;
+            if (bx < 0.035 || by < 0.075) a = 125;
+            else a += Math.sin(row * 7 + Math.floor(u * 4)) * 12;
+          }
+          const i = (y * n + x) * 4;
+          image.data[i] = a;
+          image.data[i + 1] = a;
+          image.data[i + 2] = a;
+          image.data[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = this.quality === 'low' ? 2 : 4;
+      return tex;
+    };
+    return { concrete: make('concrete'), brick: make('brick'), ground: make('ground'), asphalt: make('asphalt') };
   }
 
   random() {
@@ -44,9 +85,9 @@ export class IslandWorld {
     this.scene.background = new THREE.Color(0x87b9d6);
     this.scene.fog = new THREE.Fog(0x9bbfd1, 350, 2300);
 
-    this.scene.add(new THREE.HemisphereLight(0xd9edff, 0x596044, 2));
+    this.scene.add(new THREE.HemisphereLight(0xd9edff, 0x596044, 1.25));
 
-    const sun = new THREE.DirectionalLight(0xffedcf, 2.4);
+    const sun = new THREE.DirectionalLight(0xffedcf, 2.0);
     sun.position.set(420, 650, 300);
     sun.castShadow = this.quality !== 'low';
 
@@ -60,11 +101,12 @@ export class IslandWorld {
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 1400;
       sun.shadow.bias = -0.0003;
+      sun.shadow.normalBias = 0.08;
     }
 
     this.scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(0x8bbcff, 0.65);
+    const fill = new THREE.DirectionalLight(0x8bbcff, 0.3);
     fill.position.set(-350, 180, -250);
     this.scene.add(fill);
   }
@@ -164,8 +206,8 @@ export class IslandWorld {
     const positions = geometry.attributes.position;
     const colors = [];
 
-    const grass = new THREE.Color(0x648b42);
-    const lightGrass = new THREE.Color(0x83a653);
+    const grass = new THREE.Color(0x657b49);
+    const lightGrass = new THREE.Color(0x87915c);
     const sand = new THREE.Color(0xd5c18b);
     const rock = new THREE.Color(0x777b78);
     const snow = new THREE.Color(0xc6d0d2);
@@ -206,11 +248,17 @@ export class IslandWorld {
     );
 
     geometry.computeVertexNormals();
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, positions.getX(i) / 5, positions.getZ(i) / 5);
+    uv.needsUpdate = true;
 
     const terrain = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({
         vertexColors: true,
+        map: this.textures.ground,
+        bumpMap: this.quality === 'low' ? null : this.textures.ground,
+        bumpScale: 0.08,
         roughness: 0.94,
         flatShading: false
       })
@@ -280,16 +328,9 @@ export class IslandWorld {
       { axis: 'z', value: 0, min: 425, max: 755, width: 9 },
       { axis: 'x', value: 0, min: -755, max: -425, width: 9 },
       { axis: 'x', value: 0, min: 425, max: 755, width: 9 },
+      { axis: 'z', value: 0, min: 362.5, max: 437.5, width: 18 }
 
-      { axis: 'z', value: -330, min: -520, max: -140, width: 10 },
-      { axis: 'z', value: 330, min: 140, max: 520, width: 10 },
-      { axis: 'x', value: -330, min: -520, max: -140, width: 10 },
-      { axis: 'x', value: 330, min: 140, max: 520, width: 10 },
 
-      { axis: 'z', value: -590, min: -755, max: -425, width: 9 },
-      { axis: 'z', value: 590, min: 425, max: 755, width: 9 },
-      { axis: 'x', value: -590, min: -755, max: -425, width: 9 },
-      { axis: 'x', value: 590, min: 425, max: 755, width: 9 }
     ];
   }
 
@@ -336,16 +377,9 @@ export class IslandWorld {
       if (distance < bestDistance) {
         bestDistance = distance;
 
-        if (road.axis === 'z') {
-          bestRotation = x > road.value ? -Math.PI / 2 : Math.PI / 2;
-          bestRotation = z > road.value
-            ? Math.PI
-            : 0;
-        } else {
-          bestRotation = x > road.value
-            ? -Math.PI / 2
-            : Math.PI / 2;
-        }
+        bestRotation = road.axis === 'z'
+          ? (x > road.value ? -Math.PI / 2 : Math.PI / 2)
+          : (z > road.value ? Math.PI : 0);
       }
     }
 
@@ -429,10 +463,14 @@ export class IslandWorld {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
+    const roadUV = [];
+    for (let i = 0; i < positions.length; i += 3) roadUV.push(positions[i] / 3, positions[i + 2] / 3);
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUV, 2));
     const road = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({
-        color: 0x34383a,
+        color: 0x45474a,
+        map: this.textures.asphalt,
         roughness: 0.95,
         side: THREE.DoubleSide
       })
@@ -691,6 +729,10 @@ export class IslandWorld {
       sill,
       rotation
     );
+    this.createBuildingPart(group,
+      x + Math.sin(rotation) * 0.26, y,
+      z + Math.cos(rotation) * 0.26,
+      0.07, height, 0.07, frame, rotation);
   }
 
   addBuildingDetails(group, width, depth, height, style, materials) {
@@ -1098,6 +1140,9 @@ export class IslandWorld {
     return {
       body: new THREE.MeshStandardMaterial({
         color,
+        map: type === 'rural' ? this.textures.brick : this.textures.concrete,
+        bumpMap: this.quality === 'low' ? null : (type === 'rural' ? this.textures.brick : this.textures.concrete),
+        bumpScale: 0.07,
         roughness: type === 'industrial' ? 0.9 : 0.82
       }),
       trim: new THREE.MeshStandardMaterial({
@@ -1121,10 +1166,10 @@ export class IslandWorld {
         roughness: 0.75
       }),
       glass: new THREE.MeshStandardMaterial({
-        color: 0x8ed5e7,
-        emissive: 0x183b49,
-        metalness: 0.35,
-        roughness: 0.2
+        color: 0x45616e,
+        emissive: 0x101b22,
+        metalness: 0.15,
+        roughness: 0.3
       }),
       sill: new THREE.MeshStandardMaterial({
         color: 0x777b7d,
@@ -1285,6 +1330,17 @@ export class IslandWorld {
       materials.body
     );
 
+    // Scale each face UV by its real dimensions.
+    const uv = body.geometry.attributes.uv;
+    for (let face = 0; face < 6; face++) {
+      const w = face < 2 ? depth : width;
+      const h = face === 2 || face === 3 ? depth : height;
+      for (let j = 0; j < 4; j++) {
+        const i = face * 4 + j;
+        uv.setXY(i, uv.getX(i) * w / 3, uv.getY(i) * h / 3);
+      }
+    }
+    uv.needsUpdate = true;
     body.position.y = height / 2;
     body.castShadow = true;
     body.receiveShadow = true;
@@ -1450,7 +1506,12 @@ export class IslandWorld {
       this.quality === 'high' ? 3200 : 1900;
 
     const trunkGeo = new THREE.CylinderGeometry(0.45, 0.7, 5, 6);
-    const leafGeo = new THREE.ConeGeometry(3.2, 8, 7);
+    const leafGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0, -4), new THREE.Vector2(3.3, -3.8),
+      new THREE.Vector2(1.9, -1.5), new THREE.Vector2(2.6, -1.4),
+      new THREE.Vector2(1.2, 0.8), new THREE.Vector2(1.8, 0.9),
+      new THREE.Vector2(0, 4.5)
+    ], this.quality === 'low' ? 7 : 10);
 
     const trunkMat = new THREE.MeshStandardMaterial({
       color: 0x63452c,
@@ -1458,7 +1519,7 @@ export class IslandWorld {
     });
 
     const leafMat = new THREE.MeshStandardMaterial({
-      color: 0x376b36,
+      color: 0xa5bd91,
       roughness: 1
     });
 
@@ -1505,6 +1566,7 @@ export class IslandWorld {
       this.dummy.updateMatrix();
 
       leaves.setMatrixAt(placed, this.dummy.matrix);
+      leaves.setColorAt(placed, new THREE.Color().setHSL(0.25 + (placed % 7) * 0.008, 0.25, 0.48 + (placed % 5) * 0.045));
 
       placed++;
     }
