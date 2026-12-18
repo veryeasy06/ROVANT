@@ -5,62 +5,109 @@ export class SafeZone {
   constructor(scene) {
     this.scene = scene;
 
-    this.center = new THREE.Vector2(0, 0);
-    this.targetCenter = new THREE.Vector2(25, -25);
+    this.islandRadius = 1050;
 
-    this.radius = 1000;
-    this.startRadius = 1000;
-    this.targetRadius = 650;
+    this.stages = [
+      { radius: 1050, wait: 90, shrink: 90, damage: 1 },
+      { radius: 850, wait: 75, shrink: 75, damage: 2 },
+      { radius: 600, wait: 60, shrink: 60, damage: 3 },
+      { radius: 400, wait: 45, shrink: 45, damage: 5 },
+      { radius: 250, wait: 35, shrink: 35, damage: 8 },
+      { radius: 120, wait: 25, shrink: 30, damage: 12 },
+      { radius: 40, wait: 0, shrink: 0, damage: 20 }
+    ];
+
+    this.center = new THREE.Vector2(0, 0);
+    this.startCenter = new THREE.Vector2(0, 0);
+    this.targetCenter = new THREE.Vector2(0, 0);
+
+    this.radius = this.stages[0].radius;
+    this.startRadius = this.radius;
+    this.targetRadius = this.stages[1].radius;
 
     this.stage = 1;
-    this.maxStages = 5;
+    this.maxStages = this.stages.length;
 
     this.phase = 'wait';
-    this.timer = 60;
-    this.waitDuration = 60;
-    this.shrinkDuration = 55;
+
+    this.waitDuration = this.stages[0].wait;
+    this.shrinkDuration = this.stages[0].shrink;
+
+    this.timer = this.waitDuration;
     this.shrinkElapsed = 0;
 
-    this.damagePerSec = 5;
+    this.damagePerSec = this.stages[0].damage;
 
-    this.wallHeight = 320;
+    this.wallHeight = 420;
+    this.wallBottom = -20;
 
+    // جدار الزون
     this.geometry = new THREE.CylinderGeometry(
-      1, 1, 1, 96, 1, true
+      1,
+      1,
+      1,
+      128,
+      1,
+      true
     );
 
     this.material = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.13,
       side: THREE.DoubleSide,
       depthWrite: false
     });
 
-    this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.position.y = this.wallHeight / 2;
-    this.mesh.scale.set(this.radius, this.wallHeight, this.radius);
-    this.scene.add(this.mesh);
-
-    this.ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1, 0.7, 8, 128),
-      new THREE.MeshBasicMaterial({
-        color: 0x60d8ff,
-        transparent: true,
-        opacity: 0.9
-      })
+    this.mesh = new THREE.Mesh(
+      this.geometry,
+      this.material
     );
 
-    this.ring.rotation.x = Math.PI / 2;
+    this.mesh.frustumCulled = false;
+
+    this.scene.add(this.mesh);
+
+    // خط حدود الزون بدون سماكة مبالغ فيها
+    const points = [];
+    const segments = 256;
+
+    for (let i = 0; i < segments; i++) {
+      const angle = i / segments * Math.PI * 2;
+
+      points.push(
+        new THREE.Vector3(
+          Math.cos(angle),
+          0,
+          Math.sin(angle)
+        )
+      );
+    }
+
+    this.ringGeometry =
+      new THREE.BufferGeometry().setFromPoints(points);
+
+    this.ringMaterial = new THREE.LineBasicMaterial({
+      color: 0x60d8ff,
+      transparent: true,
+      opacity: 0.9
+    });
+
+    this.ring = new THREE.LineLoop(
+      this.ringGeometry,
+      this.ringMaterial
+    );
+
     this.scene.add(this.ring);
 
+    this.chooseNextCenter(this.targetRadius);
     this.syncMesh();
   }
 
   syncMesh() {
     this.mesh.position.set(
       this.center.x,
-      this.wallHeight / 2,
+      this.wallBottom + this.wallHeight / 2,
       this.center.y
     );
 
@@ -72,97 +119,160 @@ export class SafeZone {
 
     this.ring.position.set(
       this.center.x,
-      1.5,
+      2,
       this.center.y
     );
 
     this.ring.scale.set(
       this.radius,
-      this.radius,
+      1,
       this.radius
     );
+
+    this.material.opacity =
+      this.phase === 'shrink' ? 0.20 : 0.13;
   }
 
   chooseNextCenter(nextRadius) {
-    const maxOffset = Math.max(0, 1000 - nextRadius - 100);
+    // الزون الجديد يبقى بالكامل داخل الزون السابق
+    const maxOffset = Math.max(
+      0,
+      this.radius - nextRadius - 5
+    );
+
     const angle = Math.random() * Math.PI * 2;
-    const offset = Math.random() * Math.min(maxOffset, 180);
 
-    let x = Math.cos(angle) * offset;
-    let z = Math.sin(angle) * offset;
+    const offset =
+      Math.sqrt(Math.random()) * maxOffset * 0.8;
 
-    const maxCenterDistance = 1000 - nextRadius - 30;
-    const distance = Math.hypot(x, z);
+    const x =
+      this.center.x + Math.cos(angle) * offset;
 
-    if (distance > maxCenterDistance && distance > 0) {
-      const factor = maxCenterDistance / distance;
-      x *= factor;
-      z *= factor;
-    }
+    const z =
+      this.center.y + Math.sin(angle) * offset;
 
     this.targetCenter.set(x, z);
   }
 
+  beginShrink() {
+    if (this.stage >= this.maxStages) return;
+
+    const current = this.stages[this.stage - 1];
+    const next = this.stages[this.stage];
+
+    this.phase = 'shrink';
+
+    this.startRadius = this.radius;
+    this.startCenter.copy(this.center);
+
+    this.targetRadius = next.radius;
+
+    this.shrinkDuration = current.shrink;
+    this.shrinkElapsed = 0;
+
+    this.timer = this.shrinkDuration;
+  }
+
+  finishShrink() {
+    this.radius = this.targetRadius;
+    this.center.copy(this.targetCenter);
+
+    this.stage++;
+
+    const current = this.stages[this.stage - 1];
+
+    this.damagePerSec = current.damage;
+    this.waitDuration = current.wait;
+    this.shrinkDuration = current.shrink;
+
+    this.phase = 'wait';
+
+    if (this.stage >= this.maxStages) {
+      this.timer = 0;
+      this.targetRadius = this.radius;
+      this.targetCenter.copy(this.center);
+
+      this.material.color.setHex(0x2563eb);
+
+      return;
+    }
+
+    this.timer = this.waitDuration;
+
+    this.targetRadius =
+      this.stages[this.stage].radius;
+
+    this.chooseNextCenter(this.targetRadius);
+  }
+
   update(dt) {
-    if (this.stage >= this.maxStages && this.phase === 'wait') {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+
+    if (this.stage >= this.maxStages) {
       this.syncMesh();
       return;
     }
 
-    this.timer -= dt;
+    let remaining = dt;
 
-    if (this.phase === 'wait') {
-      if (this.timer <= 0) {
-        this.phase = 'shrink';
-        this.shrinkElapsed = 0;
-
-        this.startRadius = this.radius;
-
-        const nextRadius = Math.max(
-          110,
-          this.radius * 0.62
+    while (
+      remaining > 0 &&
+      this.stage < this.maxStages
+    ) {
+      if (this.phase === 'wait') {
+        const step = Math.min(
+          remaining,
+          Math.max(0, this.timer)
         );
 
-        this.targetRadius = nextRadius;
-        this.chooseNextCenter(nextRadius);
-      }
-    } else if (this.phase === 'shrink') {
-      this.shrinkElapsed += dt;
+        this.timer -= step;
+        remaining -= step;
 
-      const progress = THREE.MathUtils.clamp(
-        this.shrinkElapsed / this.shrinkDuration,
-        0,
-        1
-      );
-
-      const eased = progress * progress * (3 - 2 * progress);
-
-      this.radius = THREE.MathUtils.lerp(
-        this.startRadius,
-        this.targetRadius,
-        eased
-      );
-
-      this.center.lerpVectors(
-        this.center,
-        this.targetCenter,
-        Math.min(1, dt * 0.6)
-      );
-
-      // ضمان انتهاء حركة المركز مع انتهاء التقليص
-      if (progress >= 1) {
-        this.radius = this.targetRadius;
-        this.center.copy(this.targetCenter);
-
-        this.stage++;
-
-        if (this.stage < this.maxStages) {
-          this.phase = 'wait';
-          this.timer = this.waitDuration;
-        } else {
-          this.phase = 'wait';
-          this.timer = 999999;
+        if (this.timer <= 0) {
+          this.beginShrink();
         }
+
+      } else if (this.phase === 'shrink') {
+        const step = Math.min(
+          remaining,
+          Math.max(
+            0,
+            this.shrinkDuration - this.shrinkElapsed
+          )
+        );
+
+        this.shrinkElapsed += step;
+        remaining -= step;
+
+        const progress = THREE.MathUtils.clamp(
+          this.shrinkElapsed / this.shrinkDuration,
+          0,
+          1
+        );
+
+        this.radius = THREE.MathUtils.lerp(
+          this.startRadius,
+          this.targetRadius,
+          progress
+        );
+
+        this.center.lerpVectors(
+          this.startCenter,
+          this.targetCenter,
+          progress
+        );
+
+        this.timer = Math.max(
+          0,
+          this.shrinkDuration - this.shrinkElapsed
+        );
+
+        if (progress >= 1) {
+          this.finishShrink();
+        }
+
+      } else {
+        break;
       }
     }
 
@@ -173,6 +283,20 @@ export class SafeZone {
     const dx = position.x - this.center.x;
     const dz = position.z - this.center.y;
 
-    return Math.sqrt(dx * dx + dz * dz) > this.radius;
+    return (
+      dx * dx + dz * dz >
+      this.radius * this.radius
+    );
+  }
+
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.scene.remove(this.ring);
+
+    this.geometry.dispose();
+    this.material.dispose();
+
+    this.ringGeometry.dispose();
+    this.ringMaterial.dispose();
   }
 }
