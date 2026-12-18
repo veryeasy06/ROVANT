@@ -633,17 +633,28 @@ export class PlayerController {
     this.velocity.x = moveDir.x * speed;
     this.velocity.z = moveDir.z * speed;
 
-    const steps=Math.max(1,Math.ceil(Math.hypot(this.velocity.x,this.velocity.z)*dt/.2));
+    const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(this.velocity.x,this.velocity.z)*dt/.16,dt/.0125)));
+    const body=this.isCrouching?1.25:1.8;
     for(let i=0;i<steps;i++){
-      const t=dt/steps, oldY=this.position.y;
-      this.position.x+=this.velocity.x*t;this.position.z+=this.velocity.z*t;
-      world.resolveCollisions(this.position,.55);
+      const t=dt/steps, oldY=this.position.y, grounded=this.isGrounded;
+      const step=grounded && this.velocity.y<=0 ? .38 : 0;
       this.velocity.y-=24*t;
-      this.position.y+=this.velocity.y*t;
-      if(this.velocity.y>0 && world.ceilingHeight){const body=this.isCrouching?1.25:1.8;const ceiling=world.ceilingHeight(this.position.x,this.position.z,oldY,oldY+body);if(this.position.y+body>ceiling){this.position.y=Math.max(oldY,ceiling-body);this.velocity.y=0;}}
-      const groundY=world.getTerrainHeight(this.position.x,this.position.z,Math.max(oldY,this.position.y));
+      const nextY=oldY+this.velocity.y*t;
+      // Resolve horizontal motion at the actual airborne height, not the old floor.
+      this.position.y=Math.max(oldY,nextY);
+      this.position.x+=this.velocity.x*t;
+      this.position.z+=this.velocity.z*t;
+      world.resolveCollisions(this.position,.55,step,body);
+      this.position.y=nextY;
+      if(this.velocity.y>0 && world.ceilingHeight){
+        const ceiling=world.ceilingHeight(this.position.x,this.position.z,oldY,oldY+body);
+        if(this.position.y+body>ceiling){this.position.y=Math.max(oldY,ceiling-body);this.velocity.y=0;}
+      }
       this.isGrounded=false;
-      if(this.velocity.y<=0&&this.position.y<=groundY){this.position.y=groundY;this.velocity.y=0;this.isGrounded=true;}
+      if(this.velocity.y<=0){
+        const support=world.playerSupport(this.position.x,this.position.z,oldY,step);
+        if(this.position.y<=support+.001){this.position.y=support;this.velocity.y=0;this.isGrounded=true;}
+      }
     }
 
     this.rig.root.position.copy(this.position);
