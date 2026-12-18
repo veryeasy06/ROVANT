@@ -620,10 +620,12 @@ class ROVANTGame {
 
     const camPos = p.position.clone().add(offset);
     const groundAtCam =
-      this.world.getTerrainHeight(camPos.x, camPos.z) + 0.7;
+      this.world.getTerrainHeight(camPos.x, camPos.z, p.position.y) + 0.7;
 
     if (camPos.y < groundAtCam) camPos.y = groundAtCam;
 
+    const eye=p.position.clone().add(new THREE.Vector3(0,1.6,0));
+    for(let i=0;i<10&&this.world.checkRayBlocked(eye,camPos);i++)camPos.lerp(eye,.25);
     this.camera.position.lerp(
       camPos,
       Math.min(1, dt * 10)
