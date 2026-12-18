@@ -9,6 +9,7 @@ export class IslandWorld {
     this.terrainTiles = new Map();
     this.cellSize = 32;
     this.buildingLocations = [];
+    this.editBuildings=[];
     this.islandRadius = 4000;
     this.islands = [
       [0,0,1500,1250,.3,0], [-2050,-1450,690,410,1,1],
@@ -1008,6 +1009,7 @@ export class IslandWorld {
       return false;
     }
 
+    const marks=[this.colliders.length,this.floors.length,this.upperSurfaces.length];
     const footprint = this.getFootprintHeights(
       x, z, width, depth, rotation
     );
@@ -1276,13 +1278,45 @@ export class IslandWorld {
 
     }
 
-    this.buildingLocations.push({
-      x,
-      z,
-      radius: Math.hypot(width, depth) / 2 + 4
-    });
+    const location={x,z,radius:Math.hypot(width,depth)/2+4};
+    this.buildingLocations.push(location);
+    const record={id:this.editBuildings.length,x,z,y:baseY,r:rotation,width,depth,group,foundation,location,instances:[],colliders:this.colliders.slice(marks[0]),floors:this.floors.slice(marks[1]),surfaces:this.upperSurfaces.slice(marks[2])};
+    group.userData.editId=record.id;foundation.userData.editId=record.id;
+    this.editBuildings.push(record);
 
     return true;
+  }
+
+  editHouse(id,x,z,r,deleted=false,force=false){
+    const b=this.editBuildings[id];if(!b||![x,z,r].every(Number.isFinite))return false;
+    const old={x:b.x,z:b.z,r:b.r,y:b.y,deleted:!!b.deleted};
+    const own=new Set(b.colliders), fs=new Set(b.floors), ss=new Set(b.surfaces);
+    const otherC=this.colliders.filter(c=>!own.has(c)),otherF=this.floors.filter(c=>!fs.has(c)),otherS=this.upperSurfaces.filter(c=>!ss.has(c));
+    const otherL=this.buildingLocations.filter(c=>c!==b.location);
+    let y=b.y;
+    if(!deleted){
+      const saved=[this.buildingLocations,this.floors,this.upperSurfaces,this.floorGrid,this.surfaceGrid];
+      this.buildingLocations=otherL;this.floors=otherF;this.upperSurfaces=otherS;this.floorGrid=null;this.surfaceGrid=null;
+      let ok=false;
+      try{ok=this.canPlaceBuilding(x,z,b.width,b.depth,r);const h=this.getFootprintHeights(x,z,b.width,b.depth,r);y=h.max+.28;
+        const radius=Math.hypot(b.width,b.depth)/2+4;
+        if(otherC.some(c=>c.nature&&Math.hypot(x-(c.minX+c.maxX)/2,z-(c.minZ+c.maxZ)/2)<radius+Math.max(c.maxX-c.minX,c.maxZ-c.minZ)/2))ok=false;
+        if(this.islands.slice(8).some(([a,d,rx,rz])=>Math.hypot(x-a,z-d)<Math.max(rx,rz)*1.3))ok=false;
+      }finally{[this.buildingLocations,this.floors,this.upperSurfaces,this.floorGrid,this.surfaceGrid]=saved;}
+      if(!ok&&!force)return false;
+      if(force&&x===old.x&&z===old.z)y=old.y;
+    }
+    const angle=r-b.r,c=Math.cos(angle),s=Math.sin(angle),dy=y-b.y;
+    const point=(u,v)=>[x+(u-b.x)*c+(v-b.z)*s,z-(u-b.x)*s+(v-b.z)*c];
+    const delta=new THREE.Matrix4().makeTranslation(x,y,z).multiply(new THREE.Matrix4().makeRotationY(angle)).multiply(new THREE.Matrix4().makeTranslation(-b.x,-b.y,-b.z));
+    const matrix=new THREE.Matrix4(),zero=new THREE.Matrix4().makeScale(0,0,0), touched=new Set();
+    for(const item of b.instances){if(!item.matrix){item.mesh.getMatrixAt(item.i,matrix);item.matrix=matrix.clone();}item.matrix.premultiply(delta);item.mesh.setMatrixAt(item.i,deleted?zero:item.matrix);touched.add(item.mesh);}
+    for(const mesh of touched){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.computeBoundingBox();}
+    for(const obj of [b.group,b.foundation]){obj.applyMatrix4(delta);obj.visible=!deleted;obj.updateMatrixWorld(true);}
+    for(const q of b.colliders){const o=q.obb||{x:(q.minX+q.maxX)/2,z:(q.minZ+q.maxZ)/2,c:1,sn:0,hx:(q.maxX-q.minX)/2,hz:(q.maxZ-q.minZ)/2};const [u,v]=point(o.x,o.z),a=Math.atan2(o.sn,o.c)+angle;Object.assign(o,{x:u,z:v,c:Math.cos(a),sn:Math.sin(a)});q.obb=o;const ex=Math.abs(o.c)*o.hx+Math.abs(o.sn)*o.hz,ez=Math.abs(o.sn)*o.hx+Math.abs(o.c)*o.hz;Object.assign(q,{minX:u-ex,maxX:u+ex,minZ:v-ez,maxZ:v+ez,minY:q.minY+dy,maxY:q.maxY+dy});}
+    for(const f of [...b.floors,...b.surfaces]){[f.x,f.z]=point(f.x,f.z);f.r+=angle;f.y+=dy;}
+    Object.assign(b,{x,z,y,r,deleted});Object.assign(b.location,{x,z});
+    this.colliders=deleted?otherC:[...otherC,...b.colliders];this.floors=deleted?otherF:[...otherF,...b.floors];this.upperSurfaces=deleted?otherS:[...otherS,...b.surfaces];this.buildingLocations=deleted?otherL:[...otherL,b.location];this.buildSpatialIndex();return true;
   }
 
   batchBuildingParts() {
@@ -1296,13 +1330,14 @@ export class IslandWorld {
         const key=[Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
         if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
         const p=m.geometry.parameters;
-        batches.get(key).items.push(m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)));
+        batches.get(key).items.push({matrix:m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)),id:g.userData.editId});
         g.remove(m);m.geometry.dispose();
       }
     }
     for(const {mat,items} of batches.values()){
       const mesh=new THREE.InstancedMesh(unit,mat,items.length);
-      items.forEach((m,i)=>mesh.setMatrixAt(i,m));
+      items.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(item.id!==undefined)this.editBuildings[item.id].instances.push({mesh,i});});
+      mesh.userData.editIds=items.map(item=>item.id);
       mesh.castShadow=this.quality==='high';mesh.receiveShadow=true;
       mesh.instanceMatrix.needsUpdate=true;this.scene.add(mesh);
     }
