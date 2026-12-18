@@ -1024,11 +1024,12 @@ export class IslandWorld {
     }
     const shape=new THREE.Shape();shape.moveTo(-width/2,0);shape.lineTo(width/2,0);shape.lineTo(0,rise);shape.closePath();
     for(const side of [-1,1]){const gable=new THREE.Mesh(new THREE.ShapeGeometry(shape),materials.body);gable.position.set(0,H,side*depth/2);gable.rotation.y=side===1?0:Math.PI;group.add(gable);}
-    part(width*.26,H+rise*.7,-depth*.25,.85,3,.85,stone);
-    part(width*.26,H+rise*.7+1.55,-depth*.25,1.1,.22,1.1,wood);
+    const chimneyTop=H+rise+ .65;
+    part(width*.26,(H+chimneyTop)/2,-depth*.25,.85,chimneyTop-H,.85,stone);
+    part(width*.26,chimneyTop+.11,-depth*.25,1.1,.22,1.1,wood);
     // Porch, beams and flower boxes.
-    part(0,2.95,depth/2+1,4.1,.2,2.2,tile);
-    for(const side of [-1,1]){part(side*1.85,1.5,depth/2+1.85,.22,3,.22,wood);part(side*width*.29,1.1,depth/2+.38,1.8,.35,.55,wood);part(side*width*.29,1.36,depth/2+.38,1.65,.25,.45,green);}
+    part(0,2.95,depth/2+.78,4.1,.2,1.85,tile);
+    for(const side of [-1,1]){part(side*width*.29,1.1,depth/2+.38,1.8,.35,.55,wood);part(side*width*.29,1.36,depth/2+.38,1.65,.25,.45,green);}
     // Furniture arranged around a clear central aisle.
     const bx=-width/2+1.35,bz=-depth/2+1.65;
     part(bx,.28,bz,1.8,.56,2.4,wood,true);part(bx,.65,bz,1.7,.2,2.25,linen,true);part(bx,.79,bz-.72,1.5,.18,.55,linen);part(bx,.8,bz+.38,1.72,.12,1.3,green,true);
@@ -1037,7 +1038,12 @@ export class IslandWorld {
     const tx=-width*.24,tz=-depth*.02;
     part(tx,.78,tz,1.55,.16,1.15,wood,true);
     for(const sx of [-1,1])for(const sz of [-1,1])part(tx+sx*.62,.35,tz+sz*.43,.12,.7,.12,wood,true);
-    for(const side of [-1,1]){part(tx,.45,tz+side*1.05,.65,.15,.65,wood,true);part(tx,.85,tz+side*1.3,.65,.75,.12,wood,true);}
+    for(const side of [-1,1]){
+      const cz=tz+side*1.05;
+      part(tx,.45,cz,.65,.15,.65,wood,true);
+      part(tx,.85,cz+side*.26,.65,.75,.12,wood,true);
+      for(const a of [-1,1])for(const b of [-1,1])part(tx+a*.25,.1875,cz+b*.25,.09,.375,.09,wood,true);
+    }
     part(0,.025,0,2.5,.05,3.2,green);
     // Interior details and functional staircase with an open stairwell.
     const surface=(u0,u1,v0,v1,y,rise=0)=>this.upperSurfaces.push({x,z,r:rotation,u0,u1,v0,v1,y:baseY+y,rise});
@@ -1048,6 +1054,7 @@ export class IslandWorld {
     const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.renderedHeight(wx,wz)-baseY;};
     const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone,true);const c=this.colliders[this.colliders.length-1];c.walkTop=true;c.stair=true;surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
     platform(front,porchEnd,0,porchW);
+    for(const side of [-1,1])part(side*1.65,1.425,front+1.38,.22,2.85,.22,wood,true);
     const end=porchEnd+2.1;
     const low=Math.min(0,Math.max(...[-1.6,0,1.6].map(u=>groundAt(u,end)))+.06);
     const count=Math.max(3,Math.ceil(-low/.16));
@@ -1073,8 +1080,8 @@ export class IslandWorld {
         part(side*width*.29+edge*1.05,f*level+2,front+.25,.42,1.48,.12,wood);
       }
     }
-    part(-width*.3,1.3,-depth/2+.32,1.6,.12,.38,wood);
-    for(let j=0;j<5;j++)part(-width*.3+(j-2)*.23,1.52,-depth/2+.32,.15,.32,.22,mat([0x73553c,0x526b63,0xa57a43][j%3]));
+    part(0,1.3,-depth/2+.32,1.6,.12,.38,wood);
+    for(let j=0;j<5;j++)part((j-2)*.23,1.52,-depth/2+.32,.15,.32,.22,mat([0x73553c,0x526b63,0xa57a43][j%3]));
     const sx=-width/2+1.0, sz=depth/2-1.45;
     part(sx,.25,sz,1.35,.5,1.95,wood,true);
     part(sx,.56,sz,1.28,.18,1.82,cloth,true);
@@ -1083,7 +1090,7 @@ export class IslandWorld {
     part(sx+.15,.72,sz-.42,.35,.16,.45,linen);
     part(sx+.15,.72,sz+.42,.35,.16,.45,green);
 
-    part(-width*.32,1.5,-depth/2+.22,1.2,.75,.12,materials.trim);
+    part(0,2.15,-depth/2+.22,1.2,.75,.12,materials.trim);
     if(!two){
       part(width/2-.72,1.09,depth*.15,.65,.05,.55,metal);
       for(const off of [-.8,0,.8])part(width/2-1.32,.72,depth*.15+off,.07,.07,.32,metal);
@@ -1091,7 +1098,7 @@ export class IslandWorld {
     if(!two)part(width/2-.72,1.8,depth*.15,.8,.65,1.5,wood,true);
     
     part(0,level-.22,0,.65,.12,.65,white);
-    for(const side of [-1,1]){part(side*width*.29,2.1,depth/2-.24,.45,1.65,.08,cloth);part(side*width*.29,.15,depth/2+1.8,.8,.3,.7,stone);}
+    for(const side of [-1,1]){part(side*width*.29,2.1,depth/2-.24,.45,1.65,.08,cloth);}
     if(two){
       const u0=width/2-2.65,u1=width/2-.25,v0=-depth/2+2.15,v1=v0+5.0;
       const slab=(a,b,c,d)=>{if(b-a<.05||d-c<.05)return;part((a+b)/2,level-.12,(c+d)/2,b-a,.24,d-c,wood,true);this.colliders[this.colliders.length-1].rayOnly=true;this.colliders[this.colliders.length-1].ceiling=true;surface(a,b,c,d,level);};
@@ -1113,12 +1120,28 @@ export class IslandWorld {
       for(let i=0;i<=10;i++){const t=i/10;part(u0+.08,level*t+.45,v1-run*t,.09,.9,.09,wood);}
       const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
       part(u0-.12,level+.5,(v0+v1)/2,.12,1,v1-v0,wood,true);
-      part(-width*.3,level+.28,-depth*.28,1.8,.56,2.4,wood,true);
-      part(-width*.3,level+.65,-depth*.28,1.7,.2,2.25,linen,true);
-      part(-width*.3,level+.8,-depth*.35,1.5,.18,.55,white);
-      part(-width*.3,level+.79,-depth*.28+.55,1.65,.12,1.1,green,true);
-      part(-width*.35,level+1.1,depth*.3,1.1,2.2,2.0,wood,true);
-      part(0,level+.025,0,2.2,.05,3,green);
+      // Two bedrooms on the left, continuous landing corridor on the right.
+      const left=-width/2+.16, right=u0-1.25, back=-depth/2+.16, frontRoom=depth/2-.16;
+      const partition=mat(0xd6c8b2), ph=level-.12;
+      const wallX=(a,b,v)=>{if(b>a)part((a+b)/2,level+ph/2,v,b-a,ph,.18,partition,true);};
+      wallX(left,right,0);
+      for(const [a,b] of [[back,0],[0,frontRoom]]){
+        const mid=(a+b)/2, opening=1.35;
+        for(const [lo,hi] of [[a,mid-opening/2],[mid+opening/2,b]])if(hi>lo)part(right,level+ph/2,(lo+hi)/2,.18,ph,hi-lo,partition,true);
+        part(right,level+(2.35+ph)/2,mid,.18,ph-2.35,opening,wood,true);
+        for(const side of [-1,1])part(right,level+1.175,mid+side*(opening/2+.045),.23,2.35,.09,wood);
+        // Beds against the exterior wall, clear of the door and corridor.
+        const bedX=left+1.15, bedZ=mid;
+        part(bedX,level+.28,bedZ,1.8,.56,2.25,wood,true);
+        part(bedX,level+.65,bedZ,1.7,.18,2.15,linen,true);
+        part(bedX,level+.82,bedZ-.72,1.5,.16,.48,white);
+        part(bedX,level+.80,bedZ+.38,1.65,.12,1.15,green,true);
+        part(bedX,level+.63,bedZ-1.13,1.85,1.26,.12,wood,true);
+        const rugX=(bedX+.95+right-.15)/2, rugW=right-.15-(bedX+.95);
+        if(rugW>.3)part(rugX,level+.025,mid,Math.min(rugW,1.4),.05,1.8,cloth);
+        part(left+.42,level+.55,b-.65,.65,1.1,.75,wood,true);
+      }
+
     }
 
     this.buildingLocations.push({
