@@ -6,6 +6,8 @@ export class IslandWorld {
     this.scene = scene;
     this.quality = quality;
     this.colliders = [];
+    this.terrainTiles = new Map();
+    this.cellSize = 32;
     this.buildingLocations = [];
     this.islandRadius = 4000;
     this.islands = [
@@ -32,6 +34,8 @@ export class IslandWorld {
     this.buildFoliageInstanced();
     this.buildNaturalDetails();
     this.buildGroundDetails();
+    this.buildSpatialIndex();
+    this.splitNatureBatches();
   }
 
   createSurfaceTextures() {
@@ -125,21 +129,21 @@ export class IslandWorld {
   }
 
   getTerrainHeight(x, z, feet = -Infinity) {
-    let h = this.landHeight(x,z);
+    let h = this.renderedHeight(x,z);
     for (const b of this.bridges) {
       const t = ((x-b.ax)*b.dx+(z-b.az)*b.dz)/b.len;
       if(t<0 || t>1) continue;
       if(Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2) h=Math.max(h,THREE.MathUtils.lerp(b.y0,b.y1,t));
     }
-    for(const f of this.floors){
+    for(const f of this.nearby(this.floorGrid,x,z,x,z,this.floors)){
       const dx=x-f.x,dz=z-f.z;
       const u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
       if(Math.abs(u)<=f.w/2 && Math.abs(v)<=f.d/2){
         const t=0;
-        h=Math.max(h,THREE.MathUtils.lerp(f.y,this.landHeight(x,z),t));
+        h=Math.max(h,f.y);
       }
     }
-    for(const f of this.upperSurfaces){
+    for(const f of this.nearby(this.surfaceGrid,x,z,x,z,this.upperSurfaces)){
       const dx=x-f.x,dz=z-f.z,u=dx*Math.cos(f.r)-dz*Math.sin(f.r),v=dx*Math.sin(f.r)+dz*Math.cos(f.r);
       if(u<f.u0||u>f.u1||v<f.v0||v>f.v1)continue;
       const y=f.y+(f.rise||0)*(f.v1-v)/(f.v1-f.v0);
@@ -241,6 +245,7 @@ export class IslandWorld {
       if(!this.islands.some(([x,z,rx,rz])=>Math.abs(cx-x)<rx*1.4+250&&Math.abs(cz-z)<rz*1.4+250)) continue;
       const g=new THREE.PlaneGeometry(500,500,n,n); g.rotateX(-Math.PI/2); g.translate(cx,0,cz);
       const p=g.attributes.position, uv=g.attributes.uv, colors=[];
+      this.terrainTiles.set(`${cx},${cz}`,{p,n,cx,cz});
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),z=p.getZ(i),h=this.landHeight(x,z); p.setY(i,h); uv.setXY(i,x/9,z/9);
         const slope=Math.hypot(this.landHeight(x+4,z)-this.landHeight(x-4,z),this.landHeight(x,z+4)-this.landHeight(x,z-4))/8;
@@ -564,7 +569,16 @@ export class IslandWorld {
       x, z, width, depth, rotation
     );
 
-    const baseY = footprint.max + 0.18;
+    // Use the actual rendered triangles, not only the procedural height function.
+    let peak=footprint.max;
+    const extent=Math.hypot(width,depth)/2+1;
+    for(const t of this.terrainTiles.values()){
+      if(Math.abs(t.cx-x)>250+extent||Math.abs(t.cz-z)>250+extent)continue;
+      const step=500/t.n;
+      for(let j=Math.max(0,Math.floor((z-extent-t.cz+250)/step));j<=Math.min(t.n,Math.ceil((z+extent-t.cz+250)/step));j++)
+      for(let i=Math.max(0,Math.floor((x-extent-t.cx+250)/step));i<=Math.min(t.n,Math.ceil((x+extent-t.cx+250)/step));i++)peak=Math.max(peak,t.p.getY(j*(t.n+1)+i));
+    }
+    const baseY = peak + 0.28;
 
     if (options.foundation !== false) {
       const foundationHeight = Math.max(
@@ -586,7 +600,7 @@ export class IslandWorld {
 
       foundation.position.set(
         x,
-        baseY - foundationHeight / 2,
+        baseY - .18 - foundationHeight / 2,
         z
       );
 
@@ -895,11 +909,20 @@ export class IslandWorld {
       x, z, width, depth, rotation
     );
 
-    const baseY = footprint.max + 0.18;
+    // Use the actual rendered triangles, not only the procedural height function.
+    let peak=footprint.max;
+    const extent=Math.hypot(width,depth)/2+1;
+    for(const t of this.terrainTiles.values()){
+      if(Math.abs(t.cx-x)>250+extent||Math.abs(t.cz-z)>250+extent)continue;
+      const step=500/t.n;
+      for(let j=Math.max(0,Math.floor((z-extent-t.cz+250)/step));j<=Math.min(t.n,Math.ceil((z+extent-t.cz+250)/step));j++)
+      for(let i=Math.max(0,Math.floor((x-extent-t.cx+250)/step));i<=Math.min(t.n,Math.ceil((x+extent-t.cx+250)/step));i++)peak=Math.max(peak,t.p.getY(j*(t.n+1)+i));
+    }
+    const baseY = peak + 0.28;
 
     const foundationHeight = Math.max(
       0.4,
-      footprint.max - footprint.min + 0.35
+      baseY - footprint.min + 0.65
     );
 
     const foundation = new THREE.Mesh(
@@ -916,7 +939,7 @@ export class IslandWorld {
 
     foundation.position.set(
       x,
-      baseY - foundationHeight / 2,
+      baseY - .18 - foundationHeight / 2,
       z
     );
 
@@ -995,11 +1018,20 @@ export class IslandWorld {
     // Walkable front landing and stone steps, following the actual terrain.
     const front=depth/2, porchW=3.6, porchEnd=front+1.55;
     const worldAt=(u,v)=>[x+u*Math.cos(rotation)+v*Math.sin(rotation),z-u*Math.sin(rotation)+v*Math.cos(rotation)];
-    const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.landHeight(wx,wz)-baseY;};
-    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.18,groundAt(0,(a+b)/2)-.12);part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
+    const groundAt=(u,v)=>{const [wx,wz]=worldAt(u,v);return this.renderedHeight(wx,wz)-baseY;};
+    const platform=(a,b,top,w)=>{const bottom=Math.min(top-.22,...[-w/2,0,w/2].flatMap(u=>[a,b,(a+b)/2].map(v=>groundAt(u,v)-.3)));part(0,(top+bottom)/2,(a+b)/2,w,top-bottom,b-a,stone);surface(-w/2,w/2,a,b,top);this.upperSurfaces[this.upperSurfaces.length-1].groundEntry=true;};
     platform(front,porchEnd,0,porchW);
-    const end=porchEnd+2.1, low=Math.min(0,groundAt(0,end)), count=Math.max(3,Math.ceil(-low/.17));
-    for(let i=0;i<count;i++){const a=porchEnd+2.1*i/count,b=porchEnd+2.1*(i+1)/count,top=low*(i+1)/count;platform(a,b,top,porchW-.4);}
+    const end=porchEnd+2.1;
+    const low=Math.min(0,Math.max(...[-1.6,0,1.6].map(u=>groundAt(u,end)))+.06);
+    const count=Math.max(3,Math.ceil(-low/.16));
+    let previous=0;
+    for(let i=0;i<count;i++){
+      const a=porchEnd+2.1*i/count,b=porchEnd+2.1*(i+1)/count;
+      let terrain=-Infinity;
+      for(const u of [-1.6,-.8,0,.8,1.6])for(const v of [a,(a+b)/2,b])terrain=Math.max(terrain,groundAt(u,v));
+      const top=Math.min(0,Math.max(low*(i+1)/count,terrain+.10,previous-.17));
+      platform(a,b,top,porchW-.4);previous=top;
+    }
     for(const side of [-1,1]){
       part(side*1.72,.48,front+.78,.14,.96,.14,wood,true);
       part(side*1.72,.92,front+.78,.15,.13,1.5,wood);
@@ -1061,8 +1093,8 @@ export class IslandWorld {
       if(!g.isGroup)continue;
       g.updateMatrixWorld(true);
       for(const m of [...g.children]){
-        if(!m.isMesh||m.geometry.type!=='BoxGeometry'||m.material.map||!m.material.isMeshStandardMaterial)continue;
-        const key=m.material.color.getHex()+':'+m.material.roughness+':'+m.material.metalness+':'+m.material.emissive.getHex();
+        if(!m.isMesh||m.geometry.type!=='BoxGeometry'||!m.material.isMeshStandardMaterial)continue;
+        const key=[Math.floor(g.position.x/160),Math.floor(g.position.z/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale].join(':');
         if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
         const p=m.geometry.parameters;
         batches.get(key).items.push(m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)));
@@ -1072,7 +1104,7 @@ export class IslandWorld {
     for(const {mat,items} of batches.values()){
       const mesh=new THREE.InstancedMesh(unit,mat,items.length);
       items.forEach((m,i)=>mesh.setMatrixAt(i,m));
-      mesh.castShadow=this.quality!=='low';mesh.receiveShadow=true;
+      mesh.castShadow=this.quality==='high';mesh.receiveShadow=true;
       mesh.instanceMatrix.needsUpdate=true;this.scene.add(mesh);
     }
   }
@@ -1134,7 +1166,7 @@ export class IslandWorld {
   natureBatch(geo,color,capacity,shadow=false){
     const mesh=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}),capacity);
     mesh.count=0; mesh.castShadow=shadow&&this.quality!=='low'; mesh.receiveShadow=true;
-    this.scene.add(mesh); return mesh;
+    mesh.userData.natureBatch=true; this.scene.add(mesh); return mesh;
   }
 
   natureInstance(mesh,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,color=null){
@@ -1220,9 +1252,42 @@ export class IslandWorld {
     }
   }
 
+  renderedHeight(x,z){
+    const cx=Math.floor((x+250)/500)*500,cz=Math.floor((z+250)/500)*500;
+    const t=this.terrainTiles.get(`${cx},${cz}`);
+    if(!t)return this.landHeight(x,z);
+    const a=THREE.MathUtils.clamp((x-cx+250)*t.n/500,0,t.n),b=THREE.MathUtils.clamp((z-cz+250)*t.n/500,0,t.n);
+    const i=Math.min(t.n-1,Math.floor(a)),j=Math.min(t.n-1,Math.floor(b)),u=a-i,v=b-j,k=j*(t.n+1)+i;
+    const A=t.p.getY(k),B=t.p.getY(k+1),C=t.p.getY(k+t.n+1),D=t.p.getY(k+t.n+2);
+    return u+v<=1?A+(B-A)*u+(C-A)*v:D+(C-D)*(1-u)+(B-D)*(1-v);
+  }
+  buildSpatialIndex(){
+    const make=(items,bounds)=>{const grid=new Map();for(const item of items){const [a,b,c,d]=bounds(item);for(let i=Math.floor(a/32);i<=Math.floor(c/32);i++)for(let j=Math.floor(b/32);j<=Math.floor(d/32);j++){const key=`${i},${j}`;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(item);}}return grid;};
+    this.colliderGrid=make(this.colliders,c=>[c.minX,c.minZ,c.maxX,c.maxZ]);
+    this.floorGrid=make(this.floors,f=>{const r=Math.hypot(f.w,f.d)/2;return [f.x-r,f.z-r,f.x+r,f.z+r];});
+    this.surfaceGrid=make(this.upperSurfaces,f=>{const r=Math.hypot(Math.max(Math.abs(f.u0),Math.abs(f.u1)),Math.max(Math.abs(f.v0),Math.abs(f.v1)));return [f.x-r,f.z-r,f.x+r,f.z+r];});
+  }
+  nearby(grid,a,b,c,d,fallback){
+    if(!grid)return fallback;
+    const result=new Set();for(let i=Math.floor(a/32);i<=Math.floor(c/32);i++)for(let j=Math.floor(b/32);j<=Math.floor(d/32);j++)for(const item of grid.get(`${i},${j}`)||[])result.add(item);return result;
+  }
+  splitNatureBatches(){
+    const matrix=new THREE.Matrix4(),color=new THREE.Color();
+    for(const old of [...this.scene.children]){
+      if(!old.userData.natureBatch)continue;
+      const cells=new Map();for(let i=0;i<old.count;i++){old.getMatrixAt(i,matrix);const e=matrix.elements,key=`${Math.floor(e[12]/250)},${Math.floor(e[14]/250)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i);}
+      for(const ids of cells.values()){
+        const mesh=new THREE.InstancedMesh(old.geometry,old.material,ids.length);
+        ids.forEach((id,i)=>{old.getMatrixAt(id,matrix);mesh.setMatrixAt(i,matrix);if(old.instanceColor){old.getColorAt(id,color);mesh.setColorAt(i,color);}});
+        mesh.castShadow=old.castShadow&&this.quality==='high';mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
+      }
+      this.scene.remove(old);old.dispose();
+    }
+  }
+
   ceilingHeight(x,z,feet,head){
     let limit=Infinity;
-    for(const c of this.colliders){if(!c.ceiling)continue;if(x<c.minX||x>c.maxX||z<c.minZ||z>c.maxZ)continue;if(feet<c.minY&&head<=c.minY+.06)limit=Math.min(limit,c.minY);}
+    for(const c of this.nearby(this.colliderGrid,x,z,x,z,this.colliders)){if(!c.ceiling)continue;if(x<c.minX||x>c.maxX||z<c.minZ||z>c.maxZ)continue;if(feet<c.minY&&head<=c.minY+.06)limit=Math.min(limit,c.minY);}
     return limit;
   }
 
@@ -1244,7 +1309,7 @@ export class IslandWorld {
     }
     for(const b of this.bridges){const along=(pos.x-b.ax)*b.dx+(pos.z-b.az)*b.dz, across=(pos.x-b.ax)*b.dz-(pos.z-b.az)*b.dx;
       if(along>0&&along<b.len&&Math.abs(across)<b.width/2+radius&&Math.abs(pos.y-THREE.MathUtils.lerp(b.y0,b.y1,along/b.len))<2){const limit=b.width/2-.5-radius;const push=THREE.MathUtils.clamp(across,-limit,limit)-across;pos.x+=b.dz*push;pos.z-=b.dx*push;}}
-    for (const c of this.colliders) {
+    for (const c of this.nearby(this.colliderGrid,pos.x-radius-2,pos.z-radius-2,pos.x+radius+2,pos.z+radius+2,this.colliders)) {
       if(c.rayOnly) continue;
       if(Number.isFinite(c.minY)&&(pos.y+1.8<=c.minY||pos.y>=c.maxY-.03))continue;
       if(pos.x+radius<c.minX||pos.x-radius>c.maxX||pos.z+radius<c.minZ||pos.z-radius>c.maxZ)continue;
@@ -1288,7 +1353,7 @@ export class IslandWorld {
   }
 
   checkRayBlocked(origin,target){
-    for(const c of this.colliders){
+    for(const c of this.nearby(this.colliderGrid,Math.min(origin.x,target.x),Math.min(origin.z,target.z),Math.max(origin.x,target.x),Math.max(origin.z,target.z),this.colliders)){
       if(Math.max(origin.x,target.x)<c.minX||Math.min(origin.x,target.x)>c.maxX||Math.max(origin.z,target.z)<c.minZ||Math.min(origin.z,target.z)>c.maxZ)continue;
       const ground=c.minY??this.landHeight((c.minX+c.maxX)/2,(c.minZ+c.maxZ)/2);
       const bounds=[[c.minX,c.maxX],[c.minY??ground,c.maxY??ground+c.height],[c.minZ,c.maxZ]];
