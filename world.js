@@ -1143,24 +1143,24 @@ export class IslandWorld {
     return true;
   }
 
+  editorGround(b,x,z,r){
+    let min=Infinity,max=-Infinity;const c=Math.cos(r),s=Math.sin(r),W=b.width+.9,D=b.depth+.9;
+    for(let i=0;i<=Math.ceil(W);i++)for(let j=0;j<=Math.ceil(D);j++){
+      const u=W*(i/Math.ceil(W)-.5),v=D*(j/Math.ceil(D)-.5),h=this.renderedHeight(x+u*c+v*s,z-u*s+v*c);min=Math.min(min,h);max=Math.max(max,h);
+    }return {min,max};
+  }
   editHouse(id,x,z,r,deleted=false,force=false){
     const b=this.editBuildings[id];if(!b||![x,z,r].every(Number.isFinite))return false;
     const old={x:b.x,z:b.z,r:b.r,y:b.y,deleted:!!b.deleted};
     const own=new Set(b.colliders), fs=new Set(b.floors), ss=new Set(b.surfaces);
     const otherC=this.colliders.filter(c=>!own.has(c)),otherF=this.floors.filter(c=>!fs.has(c)),otherS=this.upperSurfaces.filter(c=>!ss.has(c));
     const otherL=this.buildingLocations.filter(c=>c!==b.location);
-    let y=b.y;
+    let y=b.y, ground=null;
     if(!deleted){
-      const saved=[this.buildingLocations,this.floors,this.upperSurfaces,this.floorGrid,this.surfaceGrid];
-      this.buildingLocations=otherL;this.floors=otherF;this.upperSurfaces=otherS;this.floorGrid=null;this.surfaceGrid=null;
-      let ok=false;
-      try{ok=this.canPlaceBuilding(x,z,b.width,b.depth,r);const h=this.getFootprintHeights(x,z,b.width,b.depth,r);y=h.max+.28;
-        const radius=Math.hypot(b.width,b.depth)/2+4;
-        if(otherC.some(c=>c.nature&&Math.hypot(x-(c.minX+c.maxX)/2,z-(c.minZ+c.maxZ)/2)<radius+Math.max(c.maxX-c.minX,c.maxZ-c.minZ)/2))ok=false;
-        if(this.islands.slice(8).some(([a,d,rx,rz])=>Math.hypot(x-a,z-d)<Math.max(rx,rz)*1.3))ok=false;
-      }finally{[this.buildingLocations,this.floors,this.upperSurfaces,this.floorGrid,this.surfaceGrid]=saved;}
-      if(!ok&&!force)return false;
-      if(force&&x===old.x&&z===old.z)y=old.y;
+      const bounds=this.mapBounds, radius=Math.hypot(b.width+.9,b.depth+.9)/2;
+      if(x-radius<bounds.minX||x+radius>bounds.maxX||z-radius<bounds.minZ||z+radius>bounds.maxZ)return false;
+      if(!force){const saved=this.buildingLocations;this.buildingLocations=otherL;let ok;try{ok=this.canPlaceBuilding(x,z,b.width,b.depth,r);}finally{this.buildingLocations=saved;}if(!ok)return false;}
+      ground=this.editorGround(b,x,z,r);y=ground.max+.28;
     }
     const angle=r-b.r,c=Math.cos(angle),s=Math.sin(angle),dy=y-b.y;
     const point=(u,v)=>[x+(u-b.x)*c+(v-b.z)*s,z-(u-b.x)*s+(v-b.z)*c];
@@ -1169,6 +1169,7 @@ export class IslandWorld {
     for(const item of b.instances){if(!item.matrix){item.mesh.getMatrixAt(item.i,matrix);item.matrix=matrix.clone();}item.matrix.premultiply(delta);item.mesh.setMatrixAt(item.i,deleted?zero:item.matrix);touched.add(item.mesh);}
     for(const mesh of touched){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.computeBoundingBox();}
     for(const obj of [b.group,b.foundation]){obj.applyMatrix4(delta);obj.visible=!deleted;obj.updateMatrixWorld(true);}
+    if(ground){const height=Math.max(.4,y-ground.min+.65);b.foundation.geometry.dispose();b.foundation.geometry=new THREE.BoxGeometry(b.width+.9,height,b.depth+.9);b.foundation.position.set(x,y-.18-height/2,z);b.foundation.rotation.set(0,r,0);b.foundation.updateMatrixWorld(true);}
     for(const q of b.colliders){const o=q.obb||{x:(q.minX+q.maxX)/2,z:(q.minZ+q.maxZ)/2,c:1,sn:0,hx:(q.maxX-q.minX)/2,hz:(q.maxZ-q.minZ)/2};const [u,v]=point(o.x,o.z),a=Math.atan2(o.sn,o.c)+angle;Object.assign(o,{x:u,z:v,c:Math.cos(a),sn:Math.sin(a)});q.obb=o;const ex=Math.abs(o.c)*o.hx+Math.abs(o.sn)*o.hz,ez=Math.abs(o.sn)*o.hx+Math.abs(o.c)*o.hz;Object.assign(q,{minX:u-ex,maxX:u+ex,minZ:v-ez,maxZ:v+ez,minY:q.minY+dy,maxY:q.maxY+dy});}
     for(const f of [...b.floors,...b.surfaces]){[f.x,f.z]=point(f.x,f.z);f.r+=angle;f.y+=dy;}
     Object.assign(b,{x,z,y,r,deleted});Object.assign(b.location,{x,z});
