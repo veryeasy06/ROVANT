@@ -307,6 +307,12 @@ export class IslandWorld {
     }
     h=THREE.MathUtils.lerp(h,target,weight);
     for(const j of this.junctions||[]){const d=Math.hypot(x-j.x,z-j.z);if(d<j.radius+12)h=THREE.MathUtils.lerp(j.y,h,this.smooth(j.radius,j.radius+12,d));}
+    // Airport grading takes precedence over road grading, including mesh-cell margins.
+    const airport=this.facilities.find(f=>f.type==='airport');
+    if(airport){
+      const d=Math.max(Math.abs(x-airport.x)-airport.w/2,Math.abs(z-airport.z)-airport.d/2,0);
+      if(d<35)h=THREE.MathUtils.lerp(airport.y,h,this.smooth(12,35,d));
+    }
     return h;
   }
   planRoadNetwork(){
@@ -402,17 +408,17 @@ export class IslandWorld {
     const soil=new THREE.MeshStandardMaterial({color:0x777b50,side:THREE.DoubleSide,roughness:1});
     for(const j of this.junctions){
       const road=this.roadSurfaceMaterial(j.kind).clone();road.vertexColors=false;
-      ring(j,0,j.radius,.24,road);
+      ring(j,0,j.radius,.34,road);
       if(j.round){
-        ring(j,0,4.2,.28,soil);ring(j,4.2,4.65,.35,curb);
-        for(let i=0;i<16;i++){if(j.kind==='damaged'&&i%3===0)continue;ring(j,9.2,9.38,.28,paint,i*Math.PI/8,i*Math.PI/8+.19);}
+        ring(j,0,4.2,.39,soil);ring(j,4.2,4.65,.46,curb);
+        for(let i=0;i<16;i++){if(j.kind==='damaged'&&i%3===0)continue;ring(j,9.2,9.38,.39,paint,i*Math.PI/8,i*Math.PI/8+.19);}
         const y=this.renderedHeight(j.x,j.z);
         const h=j.kind==='damaged'?1.05:1.8;
         this.createBuildingPart(group,j.x,y+h/2,j.z,2.4,h,2.4,material(0x99958a));
         this.colliders.push({minX:j.x-1.2,maxX:j.x+1.2,minZ:j.z-1.2,maxZ:j.z+1.2,minY:y,maxY:y+h,height:h,walkTop:true});
         if(j.kind==='damaged')for(let i=0;i<5;i++){const a=i*2.4,r=2.5+i*.23,x=j.x+Math.cos(a)*r,z=j.z+Math.sin(a)*r;const m=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.15,z,.65,.3,.42,material(0x82796b),a);m.rotation.z=.2;}
       }else if(j.kind==='old'){
-        for(let i=0;i<4;i++){const a=i*Math.PI/2;for(let k=-2;k<=2;k++){const x=j.x+Math.cos(a)*5.5-Math.sin(a)*k*.85,z=j.z+Math.sin(a)*5.5+Math.cos(a)*k*.85;const m=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.27,z,.38,.025,.65,paint,a);m.castShadow=false;}}
+        for(let i=0;i<4;i++){const a=i*Math.PI/2;for(let k=-2;k<=2;k++){const x=j.x+Math.cos(a)*5.5-Math.sin(a)*k*.85,z=j.z+Math.sin(a)*5.5+Math.cos(a)*k*.85;const m=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.39,z,.38,.025,.65,paint,a);m.castShadow=false;}}
       }
     }
   }
@@ -539,15 +545,15 @@ export class IslandWorld {
     const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.98,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});this.roadMaterials.set(kind,mat);return mat;
   }
   addRoad(x,z,width,length,rotation=0,kind='old',source=null) {
-    const segments=Math.max(2,Math.ceil(length/2)),positions=[],indices=[],uv=[],colors=[];
-    const cos=Math.cos(rotation),sin=Math.sin(rotation),cols=8;
+    const segments=Math.max(2,Math.ceil(length/1)),positions=[],indices=[],uv=[],colors=[];
+    const cos=Math.cos(rotation),sin=Math.sin(rotation),cols=16;
     const rough=kind==='dirt'||kind==='gravel'||kind==='stone';
     for(let i=0;i<=segments;i++){
       const along=-length/2+length*i/segments;
       for(let j=0;j<=cols;j++){
         const f=j/cols*2-1,edge=1;
         const across=f*width/2*edge,wx=x+across*cos+along*sin,wz=z-across*sin+along*cos;
-        positions.push(wx,this.getTerrainHeight(wx,wz)+.13,wz);uv.push(wx/5,wz/5);
+        positions.push(wx,this.renderedHeight(wx,wz)+.22,wz);uv.push(wx/5,wz/5);
         const track=rough?1-.16*Math.exp(-(((Math.abs(f)-.48)/.17)**2)):1;
         const tone=track*(.88+.12*this.terrainNoise(wx/18,wz/18,92));colors.push(tone,tone,tone);
       }
@@ -560,7 +566,7 @@ export class IslandWorld {
       const out=[],outUV=[],outColors=[],outIdx=[];
       const clip=(poly,fn,inside)=>{const result=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],fa=fn(a),fb=fn(b),ia=inside?fa>=0:fa<0,ib=inside?fb>=0:fb<0;if(ia)result.push(a);if(ia!==ib){const t=fa/(fa-fb);result.push(a.map((v,k)=>v+(b[k]-v)*t));}}return result;};
       const subtract=(poly,r)=>{const u=p=>(p[0]-r.ax)*r.dx+(p[1]-r.az)*r.dz,v=p=>(p[0]-r.ax)*r.dz-(p[1]-r.az)*r.dx;const planes=[p=>u(p)+1,p=>r.len+1-u(p),p=>v(p)+r.width/2,p=>r.width/2-v(p)];if(planes.some(fn=>poly.every(p=>fn(p)<0)))return [poly];const result=[];let rest=poly;for(const fn of planes){const outside=clip(rest,fn,false);if(outside.length>=3)result.push(outside);rest=clip(rest,fn,true);if(rest.length<3)break;}return result;};
-      for(let i=0;i<indices.length;i+=3){let polys=[indices.slice(i,i+3).map(k=>[positions[k*3],positions[k*3+2],colors[k*3]])];for(const r of blockers){polys=polys.flatMap(poly=>subtract(poly,r));if(!polys.length)break;}for(const poly of polys){const start=out.length/3;for(const [wx,wz,tone] of poly){out.push(wx,this.getTerrainHeight(wx,wz)+.13,wz);outUV.push(wx/5,wz/5);outColors.push(tone,tone,tone);}for(let j=1;j<poly.length-1;j++)outIdx.push(start,start+j,start+j+1);}}
+      for(let i=0;i<indices.length;i+=3){let polys=[indices.slice(i,i+3).map(k=>[positions[k*3],positions[k*3+2],colors[k*3]])];for(const r of blockers){polys=polys.flatMap(poly=>subtract(poly,r));if(!polys.length)break;}for(const poly of polys){const start=out.length/3;for(const [wx,wz,tone] of poly){out.push(wx,this.renderedHeight(wx,wz)+.22,wz);outUV.push(wx/5,wz/5);outColors.push(tone,tone,tone);}for(let j=1;j<poly.length-1;j++)outIdx.push(start,start+j,start+j+1);}}
       positions.length=uv.length=colors.length=indices.length=0;
       for(const v of out)positions.push(v);for(const v of outUV)uv.push(v);for(const v of outColors)colors.push(v);for(const v of outIdx)indices.push(v);
     }
@@ -587,7 +593,7 @@ export class IslandWorld {
 
       positions.push(
         wx,
-        this.getTerrainHeight(wx, wz) + 0.155,
+        this.renderedHeight(wx, wz) + 0.27,
         wz
       );
     };
@@ -597,6 +603,7 @@ export class IslandWorld {
       along < length / 2 - 2;
       along += spacing
     ) {
+      if(this.facilities.some(f=>f.type==='airport'&&[along,along+1.6,along+3.2].some(t=>Math.abs(x+t*sin-f.x)<301&&Math.abs(z+t*cos-(f.z-43))<18)))continue;
       if((this.junctions||[]).some(j=>Math.hypot(x+(along+1.6)*sin-j.x,z+(along+1.6)*cos-j.z)<j.radius+3))continue;
       if(source&&[along,along+1.6,along+3.2].some(t=>{const wx=x+t*sin,wz=z+t*cos;return this.roadCandidates(wx,wz).some(r=>r!==source&&!r.bridge&&this.roadProjection(r,wx,wz).d<r.width/2+.3&&(r.drawOrder<source.drawOrder||Math.abs(r.dx*source.dx+r.dz*source.dz)<.95));}))continue;
       if(kind!=='modern' && this.terrainNoise((x+along)/13,z/13,81)<(kind==='damaged'?.65:.28))continue;
@@ -1456,9 +1463,11 @@ export class IslandWorld {
       const {x,z,w,d,type}=f;
       if(type==='airport'){
         // Runway on one side of the central access road.
-        slab(x,z-43,600,34,0x41474b);
-        for(let i=-270;i<=270;i+=24)slab(x+i,z-43,12,.65,0xf1f0db);
-        for(const side of [-1,1])slab(x,z-43+side*15,590,.45,0xf1f0db);
+        const runwayTop=f.y+.34;
+        box(x,z-43,600,34,.34,0x41474b,false,f.y);
+        this.floors.push({x,z:z-43,w:600,d:34,r:0,y:runwayTop});
+        for(let i=-270;i<=270;i+=24)box(x+i,z-43,12,.65,.025,0xf1f0db,false,runwayTop+.008);
+        for(const side of [-1,1])box(x,z-43+side*15,590,.45,.025,0xf1f0db,false,runwayTop+.008);
         for(const dx of [-180,-80,80,180])shed(x+dx,z+43,42,30,10);
         box(x+250,z+42,9,9,22,0xaab4b8);box(x+250,z+42,14,14,5,0x405d70,true,this.renderedHeight(x+250,z+42)+22);
       }else if(type==='industry'){
