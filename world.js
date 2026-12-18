@@ -1119,17 +1119,28 @@ export class IslandWorld {
       }
       for(let i=0;i<=10;i++){const t=i/10;part(u0+.08,level*t+.45,v1-run*t,.09,.9,.09,wood);}
       const rail=part(u0+.08,level/2+.92,(v0+v1)/2,.12,.12,Math.hypot(run,level),wood);rail.rotation.x=Math.atan2(level,run);
+      // Guard the long edge and the low end of the stairwell; leave the
+      // high end (v0) completely open for access to the upstairs landing.
       part(u0-.12,level+.5,(v0+v1)/2,.12,1,v1-v0,wood,true);
-      // Two bedrooms on the left, continuous landing corridor on the right.
-      const left=-width/2+.16, right=u0-1.25, back=-depth/2+.16, frontRoom=depth/2-.16;
+      part((u0+u1)/2-.06,level+.5,v1+.08,u1-u0+.24,1,.16,wood,true);
+      part(u0-.12,level+1.03,(v0+v1)/2,.18,.12,v1-v0+.16,wood);
+      part((u0+u1)/2-.06,level+1.03,v1+.08,u1-u0+.24,.12,.22,wood);
+      // Wider corridor: 2.05 m nominal, about 1.78 m between solid faces.
+      const left=-width/2+.16, right=u0-2.05, back=-depth/2+.16, frontRoom=depth/2-.16;
       const partition=mat(0xd6c8b2), ph=level-.12;
       const wallX=(a,b,v)=>{if(b>a)part((a+b)/2,level+ph/2,v,b-a,ph,.18,partition,true);};
       wallX(left,right,0);
       for(const [a,b] of [[back,0],[0,frontRoom]]){
-        const mid=(a+b)/2, opening=1.35;
+        const mid=(a+b)/2, opening=1.60;
         for(const [lo,hi] of [[a,mid-opening/2],[mid+opening/2,b]])if(hi>lo)part(right,level+ph/2,(lo+hi)/2,.18,ph,hi-lo,partition,true);
-        part(right,level+(2.35+ph)/2,mid,.18,ph-2.35,opening,wood,true);
-        for(const side of [-1,1])part(right,level+1.175,mid+side*(opening/2+.045),.23,2.35,.09,wood);
+        // Plaster above the opening; timber lining overlaps the jamb without
+        // sharing coplanar faces with the plaster or the lintel.
+        const doorH=2.35, trimW=.08, reveal=.015;
+        if(ph>doorH)part(right,level+(doorH+ph)/2,mid,.18,ph-doorH,opening,partition,true);
+        for(const side of [-1,1]){
+          part(right,level+(doorH-trimW)/2,mid+side*(opening/2+reveal),.26,doorH-trimW,.12,wood);
+        }
+        part(right,level+doorH-trimW/2,mid,.26,trimW,opening+2*reveal+.12,wood);
         // Beds against the exterior wall, clear of the door and corridor.
         const bedX=left+1.15, bedZ=mid;
         part(bedX,level+.28,bedZ,1.8,.56,2.25,wood,true);
