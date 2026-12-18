@@ -633,21 +633,17 @@ export class PlayerController {
     this.velocity.x = moveDir.x * speed;
     this.velocity.z = moveDir.z * speed;
 
-    this.velocity.y -= 24 * dt;
-    this.position.addScaledVector(this.velocity, dt);
-
-    const groundY = world.getTerrainHeight(
-      this.position.x,
-      this.position.z
-    );
-
-    if (this.position.y <= groundY) {
-      this.position.y = groundY;
-      this.velocity.y = 0;
-      this.isGrounded = true;
+    const steps=Math.max(1,Math.ceil(Math.hypot(this.velocity.x,this.velocity.z)*dt/.2));
+    for(let i=0;i<steps;i++){
+      const t=dt/steps, oldY=this.position.y;
+      this.position.x+=this.velocity.x*t;this.position.z+=this.velocity.z*t;
+      world.resolveCollisions(this.position,.55);
+      this.velocity.y-=24*t;
+      this.position.y+=this.velocity.y*t;
+      const groundY=world.getTerrainHeight(this.position.x,this.position.z,Math.max(oldY,this.position.y));
+      this.isGrounded=false;
+      if(this.velocity.y<=0&&this.position.y<=groundY){this.position.y=groundY;this.velocity.y=0;this.isGrounded=true;}
     }
-
-    world.resolveCollisions(this.position, 0.55);
 
     this.rig.root.position.copy(this.position);
     this.rig.root.rotation.y = this.yaw;
