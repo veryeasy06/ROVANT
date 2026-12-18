@@ -141,29 +141,33 @@ export class IslandWorld {
     return h;
   }
 
+  lakeDistance(x,z,cx,cz,rx,rz) {
+    const u=(x-cx)/rx,v=(z-cz)/rz;
+    const a=Math.atan2(v,u), seed=cx*.013+cz*.017;
+    const outline=1+.15*Math.sin(3*a+seed)+.09*Math.cos(5*a-seed)+.045*Math.sin(9*a+seed);
+    return Math.hypot(u,v)/outline;
+  }
+
   baseLandHeight(x,z) {
     let h=-18;
     for(const [cx,cz,rx,rz,seed,kind] of this.islands){
       const u=(x-cx)/rx,v=(z-cz)/rz;
-      if(Math.abs(u)>1.25 || Math.abs(v)>1.25) continue;
+      if(Math.abs(u)>1.4 || Math.abs(v)>1.4) continue;
       const a=Math.atan2(v,u);
-      const d=Math.hypot(u,v)/(1+0.09*Math.sin(a*3+seed)+0.05*Math.cos(a*5-seed));
+      const outline=1+.09*Math.sin(a*3+seed)+.05*Math.cos(a*5-seed)+.025*Math.sin(a*9+seed)+.015*Math.cos(a*13);
+      const d=Math.hypot(u,v)/outline;
       if(d>1.15) continue;
-      const inland=1-this.smooth(0.72,1.08,d);
+      const inland=1-this.smooth(.72,1.08,d);
       let y=8+3*Math.sin(x*.009)*Math.cos(z*.008);
       if(kind===0) y+=this.gauss(x,z,-350,-500,330,250,225)+this.gauss(x,z,20,-650,230,240,150);
-      if(kind!==0){
-        const a=seed*2.39, px=.43*Math.cos(a), pz=.43*Math.sin(a);
+      else {
+        const a=seed*2.39,px=.43*Math.cos(a),pz=.43*Math.sin(a);
         const peak=kind===2?24:75+seed*13;
         y+=peak*Math.exp(-((u-px)**2+(v-pz)**2)*18);
         y+=peak*.43*Math.exp(-((u-px*.4)**2+(v-pz*.4)**2)*30);
       }
       y+=(Math.sin(u*19+seed)*Math.cos(v*15-seed)*2.2+Math.sin(u*39+v*27)*.65)*inland;
       h=Math.max(h,-18+(y+18)*inland);
-    }
-    for(const [cx,cz,rx,rz,level] of this.lakes){
-      const d=Math.hypot((x-cx)/rx,(z-cz)/rz);
-      if(d<1.25) h=THREE.MathUtils.lerp(level-5,h,this.smooth(.72,1.25,d));
     }
     return h;
   }
@@ -182,29 +186,42 @@ export class IslandWorld {
 
   landHeight(x,z) {
     const base=this.baseLandHeight(x,z);
-    if(base<3) return base;
-    let detail=0;
-    for(const [cx,cz,rx,rz,seed,kind] of this.islands){
-      const u=(x-cx)/rx,v=(z-cz)/rz,d=Math.hypot(u,v);
-      if(d>1.05)continue;
-      const coast=1-this.smooth(.65,.96,d);
-      const mountain=this.smooth(18,75,base);
-      const warp=(this.terrainNoise(x/180,z/180,seed)-.5)*75;
-      const n=this.terrainNoise((x+warp)/105,(z-warp)/105,seed+21);
-      const ridge=1-Math.abs(2*n-1);
-      const fine=this.terrainNoise(x/42,z/42,seed+37)-.5;
-      const small=this.terrainNoise(x/18,z/18,seed+53)-.5;
-      let delta=(ridge*ridge-.45)*48+fine*19+small*5;
-      // Keep existing road corridors and settlement centers stable.
-      let protect=kind===2?1:this.smooth(18,90,Math.min(Math.abs(x-cx),Math.abs(z-cz)));
-      if(kind!==2){
-        const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
-        for(const [a,b] of centers)protect=Math.min(protect,this.smooth(160,260,Math.hypot(x-cx-a*rx,z-cz-b*rz)));
+    let h=base;
+    if(base>2){
+      let detail=0;
+      for(const [cx,cz,rx,rz,seed,kind] of this.islands){
+        const u=(x-cx)/rx,v=(z-cz)/rz,d=Math.hypot(u,v);
+        if(d>1.12)continue;
+        const coast=1-this.smooth(.65,1.05,d);
+        const mountain=this.smooth(16,65,base);
+        const warpX=(this.terrainNoise(x/170,z/170,seed)-.5)*110;
+        const warpZ=(this.terrainNoise(x/170,z/170,seed+8)-.5)*110;
+        const X=x+warpX,Z=z+warpZ;
+        const ridge=(scale,k)=>1-Math.abs(2*this.terrainNoise(X/scale,Z/scale,seed+k)-1);
+        const valley=this.terrainNoise(X/115,Z/115,seed+92);
+        const relief=(ridge(145,21)**2-.43)*56+(ridge(63,32)**3-.3)*24+(ridge(29,43)-.5)*9;
+        const ravine=-18*(1-this.smooth(.04,.28,Math.abs(valley-.5)));
+        const fine=(this.terrainNoise(x/18,z/18,seed+53)-.5)*3;
+        let protect=kind===2?1:this.smooth(18,100,Math.min(Math.abs(x-cx),Math.abs(z-cz)));
+        if(kind!==2){
+          const centers=kind===0?[[0,0],[.42,.32],[-.45,.35],[.45,-.35],[-.55,-.1],[.05,.55]]:[[0,0],[.36,.28],[-.36,-.25]];
+          for(const [a,b] of centers)protect=Math.min(protect,this.smooth(160,280,Math.hypot(x-cx-a*rx,z-cz-b*rz)));
+        }
+        for(const [lx,lz,lr,ld] of this.lakes)protect=Math.min(protect,this.smooth(1.25,1.7,this.lakeDistance(x,z,lx,lz,lr,ld)));
+        detail+=(mountain*(relief+ravine+fine)+(1-mountain)*fine*.5)*coast*protect;
       }
-      for(const [lx,lz,lr,ld] of this.lakes)protect=Math.min(protect,this.smooth(1.25,1.65,Math.hypot((x-lx)/lr,(z-lz)/ld)));
-      detail+=delta*coast*mountain*protect;
+      h=Math.max(2,base+detail);
     }
-    return Math.max(3,base+detail);
+    for(const [cx,cz,rx,rz,level] of this.lakes){
+      if(Math.abs(x-cx)>rx*1.9||Math.abs(z-cz)>rz*1.9)continue;
+      const d=this.lakeDistance(x,z,cx,cz,rx,rz);
+      if(d<1.4){
+        const bed=level-2-5*(1-this.smooth(.15,.85,d));
+        const bank=THREE.MathUtils.lerp(bed,level+2.5,this.smooth(.78,1.1,d));
+        h=THREE.MathUtils.lerp(bank,h,this.smooth(1.1,1.4,d));
+      }
+    }
+    return h;
   }
 
   buildTerrainAndWater() {
@@ -212,9 +229,9 @@ export class IslandWorld {
     const water=new THREE.Mesh(new THREE.PlaneGeometry(8000,8000),waterMat);
     water.rotation.x=-Math.PI/2; water.position.y=0; this.scene.add(water);
     const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground});
-    const n=this.quality==='low'?48:this.quality==='high'?112:80;
+    const n=this.quality==='low'?48:this.quality==='high'?128:88;
     for(let cx=-3500;cx<=3500;cx+=500) for(let cz=-3500;cz<=3500;cz+=500){
-      if(!this.islands.some(([x,z,rx,rz])=>Math.abs(cx-x)<rx*1.2+250&&Math.abs(cz-z)<rz*1.2+250)) continue;
+      if(!this.islands.some(([x,z,rx,rz])=>Math.abs(cx-x)<rx*1.4+250&&Math.abs(cz-z)<rz*1.4+250)) continue;
       const g=new THREE.PlaneGeometry(500,500,n,n); g.rotateX(-Math.PI/2); g.translate(cx,0,cz);
       const p=g.attributes.position, uv=g.attributes.uv, colors=[];
       for(let i=0;i<p.count;i++){
@@ -226,13 +243,29 @@ export class IslandWorld {
         c.lerp(new THREE.Color(0xe0e5e6),this.smooth(155,205,h)*(1-this.smooth(.65,1.4,slope)));
         c.lerp(new THREE.Color(0xd7c69a),1-this.smooth(2,9,h));
         c.lerp(new THREE.Color(0x297d83),1-this.smooth(-4,0,h));
-        c.multiplyScalar(.88+.20*this.terrainNoise(x/23,z/23,89)); colors.push(c.r,c.g,c.b);
+        const strata=.5+.5*Math.sin(h*.22+this.terrainNoise(x/70,z/70,103)*5);
+        c.lerp(new THREE.Color(0x9b8e78),this.smooth(.45,1.2,slope)*strata*.32);
+        for(const [lx,lz,lr,ld,level] of this.lakes){
+          if(Math.abs(x-lx)>lr*1.5||Math.abs(z-lz)>ld*1.5)continue;
+          const d=this.lakeDistance(x,z,lx,lz,lr,ld);
+          if(d<1.3)c.lerp(new THREE.Color(0xb4a27b),(1-this.smooth(.08,.24,Math.abs(d-.9)))*.8);
+        }
+        c.multiplyScalar(.84+.25*this.terrainNoise(x/23,z/23,89)); colors.push(c.r,c.g,c.b);
       }
       g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
     }
     for(const [x,z,rx,rz,y] of this.lakes){
-      const m=new THREE.Mesh(new THREE.CircleGeometry(1,64),waterMat);m.rotation.x=-Math.PI/2;m.scale.set(rx*.85,rz*.85,1);m.position.set(x,y-2,z);this.scene.add(m);
+      const g=new THREE.BufferGeometry(), vertices=[x,y-2,z], indices=[];
+      const count=160;
+      for(let i=0;i<count;i++){
+        const a=i/count*Math.PI*2,ux=Math.cos(a),uz=Math.sin(a);
+        const r=1.08/this.lakeDistance(x+ux*rx,z+uz*rz,x,z,rx,rz);
+        vertices.push(x+ux*rx*r,y-2,z+uz*rz*r);
+        indices.push(0,1+(i+1)%count,1+i);
+      }
+      g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
+      this.scene.add(new THREE.Mesh(g,waterMat));
     }
   }
 
@@ -805,7 +838,7 @@ export class IslandWorld {
 
     if (heights.min < 4 || heights.max > 75) return false;
     const margin=Math.hypot(width,depth)/2+4;
-    if(this.lakes.some(([cx,cz,rx,rz])=>Math.hypot((x-cx)/(rx+margin),(z-cz)/(rz+margin))<1.25))return false;
+    if(this.lakes.some(([cx,cz,rx,rz])=>this.lakeDistance(x,z,cx,cz,rx+margin,rz+margin)<1.4))return false;
     if(this.bridges.some(b=>{const t=(x-b.ax)*b.dx+(z-b.az)*b.dz;return t>-margin&&t<b.len+margin&&Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2+margin;}))return false;
 
     // تجنب الأراضي شديدة الانحدار.
@@ -998,7 +1031,7 @@ export class IslandWorld {
       for(let i=0;i<centers.length;i++){
         const [u,v]=centers[i],x=cx+u*rx,z=cz+v*rz;
         if(this.landHeight(x,z)<5||this.landHeight(x,z)>45)continue;
-        if(this.lakes.some(([lx,lz,lr,ld])=>Math.hypot((x-lx)/(lr+160),(z-lz)/(ld+160))<1))continue;
+        if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+160,ld+160)<1.4))continue;
         const urban=kind===0&&i<2;
         const length=urban?280:150;
         // Local streets are registered before placing any houses.
@@ -1077,6 +1110,7 @@ export class IslandWorld {
       if (this.isNearBuildings(x, z, 15)) continue;
 
       const y = this.getTerrainHeight(x, z);
+      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
       if (y < 4 || y > 105) continue;
 
       const scale = 0.75 + this.random() * 0.9;
@@ -1141,6 +1175,7 @@ export class IslandWorld {
       if (this.isNearBuildings(x, z, 8)) continue;
 
       const y = this.getTerrainHeight(x, z);
+      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
       if (y < 3) continue;
       const scale = 1 + this.random() * 5;
 
@@ -1201,6 +1236,7 @@ export class IslandWorld {
       if (this.isNearBuildings(x, z, 12)) continue;
 
       const y = this.getTerrainHeight(x, z);
+      if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr,ld)<1.12))continue;
       if (y < 4 || y > 110) continue;
 
       this.dummy.position.set(x, y + 0.35, z);
