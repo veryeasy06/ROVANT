@@ -640,6 +640,7 @@ export class PlayerController {
       world.resolveCollisions(this.position,.55);
       this.velocity.y-=24*t;
       this.position.y+=this.velocity.y*t;
+      if(this.velocity.y>0 && world.ceilingHeight){const body=this.isCrouching?1.25:1.8;const ceiling=world.ceilingHeight(this.position.x,this.position.z,oldY,oldY+body);if(this.position.y+body>ceiling){this.position.y=Math.max(oldY,ceiling-body);this.velocity.y=0;}}
       const groundY=world.getTerrainHeight(this.position.x,this.position.z,Math.max(oldY,this.position.y));
       this.isGrounded=false;
       if(this.velocity.y<=0&&this.position.y<=groundY){this.position.y=groundY;this.velocity.y=0;this.isGrounded=true;}
