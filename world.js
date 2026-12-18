@@ -11,12 +11,22 @@ export class IslandWorld {
     this.buildingLocations = [];
     this.islandRadius = 4000;
     this.islands = [
-      [0,0,1500,1250,0.3,0], [-1900,-1250,540,420,1,1],
-      [450,-2050,450,360,2,1], [2050,-1350,620,480,3,1],
-      [2400,350,480,380,4,1], [1750,1800,560,440,5,1],
-      [-350,2050,650,420,6,1], [-2050,850,510,620,7,1],
-      [-1250,-1850,130,95,8,2], [2800,-550,115,85,9,2],
-      [950,2200,150,100,10,2], [-2600,1550,120,90,11,2]
+      [0,0,1500,1250,.3,0], [-2050,-1450,690,410,1,1],
+      [400,-2650,410,320,2,1], [2450,-950,620,470,3,1],
+      [2110,620,310,250,4,1], [2500,2350,460,360,5,1],
+      [-480,1880,720,360,6,1], [-2650,650,540,680,7,1],
+      [-1050,-1770,115,85,8,2], [3250,-450,170,95,9,2],
+      [1050,2530,95,145,10,2], [-3150,1750,155,105,11,2]
+    ];
+    this.facilities = [
+      {type:'airport',x:-2050,z:-1450,w:650,d:155,y:9},
+      {type:'port',x:400,z:-2650,w:190,d:170,y:8},
+      {type:'industry',x:2450,z:-950,w:300,d:220,y:12},
+      {type:'military',x:2110,z:620,w:180,d:150,y:10},
+      {type:'resort',x:2500,z:2350,w:180,d:140,y:10},
+      {type:'farm',x:-480,z:1880,w:320,d:150,y:9},
+      {type:'forest',x:-2650,z:650,w:150,d:140,y:10},
+      {type:'industry',x:750,z:450,w:280,d:180,y:12}
     ];
     this.bridges = [];
     this.floors = [];
@@ -31,6 +41,7 @@ export class IslandWorld {
     this.buildTerrainAndWater();
     this.buildRoadsAndBridges();
     this.buildZones();
+    this.buildFacilities();
     this.batchBuildingParts();
     this.buildFoliageInstanced();
     this.buildNaturalDetails();
@@ -264,6 +275,10 @@ export class IslandWorld {
         const bank=THREE.MathUtils.lerp(bed,level+2.5,this.smooth(.78,1.1,d));
         h=THREE.MathUtils.lerp(bank,h,this.smooth(1.1,1.4,d));
       }
+    }
+    for(const f of this.facilities){
+      const d=Math.max(Math.abs(x-f.x)-f.w/2,Math.abs(z-f.z)-f.d/2,0);
+      if(d<65)h=THREE.MathUtils.lerp(f.y,h,this.smooth(0,65,d));
     }
     return h;
   }
@@ -858,6 +873,7 @@ export class IslandWorld {
 
   canPlaceBuilding(x, z, width, depth, rotation = 0) {
     if (Math.hypot(x, z) > this.islandRadius - 170) return false;
+    if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+width+12&&Math.abs(z-f.z)<f.d/2+depth+12))return false;
 
     const cos = Math.cos(rotation);
     const sin = Math.sin(rotation);
@@ -1249,11 +1265,63 @@ export class IslandWorld {
     }
   }
 
+  buildFacilities(){
+    const mats=new Map();
+    const mat=c=>{if(!mats.has(c))mats.set(c,new THREE.MeshStandardMaterial({color:c,roughness:.85}));return mats.get(c);};
+    const group=new THREE.Group();this.scene.add(group);
+    const box=(x,z,w,d,h,c,solid=true,base=null)=>{
+      const y=base??this.renderedHeight(x,z);
+      this.createBuildingPart(group,x,y+h/2,z,w,h,d,mat(c));
+      if(solid)this.colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,minY:y,maxY:y+h,height:h,walkTop:true});
+    };
+    const slab=(x,z,w,d,c)=>{
+      const y=this.renderedHeight(x,z)+.06;
+      box(x,z,w,d,.12,c,false,y-.12);
+    };
+    const shed=(x,z,w,d,h)=>{
+      box(x,z,w,d,h,0x929b9e);box(x,z,w+1,d+1,.55,0x48565e,true,this.renderedHeight(x,z)+h);
+      for(let i=-1;i<=1;i++)box(x+i*w*.27,z+d/2+.08,w*.18,.15,h*.6,0x3b474e,false);
+      this.buildingLocations.push({x,z,radius:Math.hypot(w,d)/2});
+    };
+    for(const f of this.facilities){
+      const {x,z,w,d,type}=f;
+      if(type==='airport'){
+        // Runway on one side of the central access road.
+        slab(x,z-43,600,34,0x41474b);
+        for(let i=-270;i<=270;i+=24)slab(x+i,z-43,12,.65,0xf1f0db);
+        for(const side of [-1,1])slab(x,z-43+side*15,590,.45,0xf1f0db);
+        for(const dx of [-180,-80,80,180])shed(x+dx,z+43,42,30,10);
+        box(x+250,z+42,9,9,22,0xaab4b8);box(x+250,z+42,14,14,5,0x405d70,true,this.renderedHeight(x+250,z+42)+22);
+      }else if(type==='industry'){
+        for(const dx of [-95,95])for(const dz of [-55,55])shed(x+dx,z+dz,58,34,12);
+        for(const dx of [-125,125]){box(x+dx,z+15,5,5,28,0x9b6650);box(x+dx,z+15,5.4,5.4,3,0xe4e2d8,true,this.renderedHeight(x+dx,z+15)+23);}
+      }else if(type==='port'){
+        for(const dx of [-58,58])for(const dz of [-48,48])shed(x+dx,z+dz,34,24,9);
+        for(const dx of [-70,70])for(let i=0;i<3;i++)box(x+dx,z+10+i*7,12,3,3,[0xa84937,0x477b9b,0xbda15b][i]);
+        // Shore-side quay: find the northern coastline, outside the road corridor.
+        let shore=z;while(shore>z-600&&this.renderedHeight(x+65,shore)>2)shore-=5;
+        const inland=shore+35,yy=4;
+        box(x+65,inland-25,24,65,1,0x85888a,true,yy-1);
+        for(const dx of [55,75])box(x+dx,inland-35,2,2,18,0xb18b3b,true,yy);
+      }else if(type==='military'){
+        for(const dx of [-52,52])for(const dz of [-42,42])shed(x+dx,z+dz,32,22,7);
+        for(const dx of [-78,78])for(const dz of [-62,62])box(x+dx,z+dz,5,5,13,0x68735a);
+      }else if(type==='farm'){
+        for(const side of [-1,1])for(let i=0;i<9;i++)slab(x+side*(25+i*12),z-40,7,48, i%2?0x858c39:0xa7a24b);
+        for(const dx of [-80,80])shed(x+dx,z+40,32,20,7);
+      }else if(type==='resort'){
+        for(const dx of [-50,50])for(const dz of [-38,38])shed(x+dx,z+dz,24,20,7);
+        slab(x+55,z+10,24,12,0x4a9ebc);
+      }else{for(const dx of [-45,45])shed(x+dx,z+35,24,18,6);}
+    }
+  }
+
   naturePoint(clearance, maxHeight = 240) {
     const island = this.islands[Math.floor(this.random()*8)];
     const a = this.random()*Math.PI*2, r = Math.sqrt(this.random())*.91;
     const x = island[0]+Math.cos(a)*r*island[2], z = island[1]+Math.sin(a)*r*island[3];
     const y = this.renderedHeight(x,z);
+    if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+clearance&&Math.abs(z-f.z)<f.d/2+clearance))return null;
     if (y<4 || y>maxHeight || Math.hypot(x,z)<25 || this.isNearRoad(x,z,clearance) || this.isNearBuildings(x,z,clearance+3)) return null;
     if(this.lakes.some(([lx,lz,lr,ld])=>this.lakeDistance(x,z,lx,lz,lr+clearance,ld+clearance)<1.12)) return null;
     for(const b of this.bridges){
