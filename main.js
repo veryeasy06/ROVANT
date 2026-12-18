@@ -146,7 +146,7 @@ class ROVANTGame {
     this.editor=new WorldEditor(this);
     this.adminStats=this.adminPanel.querySelector('[data-stats]');
     for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['خروج F8',()=>this.adminKey('F8')]]){
-      const b=document.createElement('button');b.textContent=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
+      const b=document.createElement('button');b.textContent=label;b.dataset.adminAction=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
     }
     this.bindGlobalControls();
     this.simulateBoot();
@@ -879,7 +879,10 @@ class ROVANTGame {
       this.world.updateStreaming(this.camera.position);
       if(this.admin) {
         const a=this.adminFly?this.adminPosition:this.player.position;
-        this.adminStats.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera | F2 Editor\nChunks: ${this.world.streamStats?.loaded ?? 0}/${this.world.streamStats?.total ?? 0} | Pending: ${this.world.streamStats?.pending ?? 0}\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
+        this.adminStats.textContent=`${Math.round(1/Math.max(dt,.001))} FPS | سرعة ${this.adminSpeed} م/ث\nX ${a.x.toFixed(1)} | Y ${a.y.toFixed(1)} | Z ${a.z.toFixed(1)}\nالمناطق: ${this.world.streamStats?.loaded??0} | انتظار: ${this.world.streamStats?.pending??0}`;
+        const states={'محرر F2':this.editor.active,'طيران F9':this.adminFly&&!this.adminFree,'كاميرا F7':this.adminFree,'تصادم F10':!this.adminNoclip,'بوتات F6':this.adminBots,'زون F4':this.adminZone};
+        for(const b of this.adminPanel.querySelectorAll('button')){const state=states[b.dataset.adminAction];if(state!==undefined){b.style.background=state?'#126b78':'';b.setAttribute('aria-pressed',String(state));}}
+
       }
 
       const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
