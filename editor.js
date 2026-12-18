@@ -33,8 +33,8 @@ export class WorldEditor {
  undo(){const h=this.history.at(-1);if(!h||!this.game.world.editHouse(...h.before,true))return;this.history.pop();this.ops.pop();this.redoStack.push(h);this.selected=h.before[0];this.refresh();this.say('تم التراجع');}
  redo(){const h=this.redoStack.at(-1);if(!h||!this.game.world.editHouse(...h.op,true))return;this.redoStack.pop();this.history.push(h);this.ops.push(h.op);this.selected=h.op[0];this.refresh();this.say('تمت الإعادة');}
  focus(){const b=this.building(),g=this.game;if(b&&g.adminFree){g.adminPosition.set(b.x,b.y+25,b.z+30);g.player.yaw=0;g.player.pitch=.65;}}
- storageKey(){return 'rovant-v37-layout-'+this.game.quality;}
+ storageKey(){return 'rovant-v41-layout-'+this.game.quality;}
  save(){try{localStorage.setItem(this.storageKey(),JSON.stringify(this.ops));this.say('تم الحفظ على هذا المتصفح');}catch{this.say('تعذر الحفظ');}}
  restore(){this.history=[];this.ops=[];this.redoStack=[];try{for(const op of JSON.parse(localStorage.getItem(this.storageKey())||'[]')){if(!Array.isArray(op)||op.length!==5)continue;const b=this.game.world.editBuildings[op[0]];if(!b)continue;const before=this.state(b);if(this.game.world.editHouse(...op,true)){this.ops.push(op);this.history.push({before,op});}}}catch(e){console.warn('Layout restore',e);}this.buttons();}
- export(){const url=URL.createObjectURL(new Blob([JSON.stringify({version:39,quality:this.game.quality,operations:this.ops},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rovant-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ export(){const url=URL.createObjectURL(new Blob([JSON.stringify({version:41,quality:this.game.quality,operations:this.ops},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rovant-layout.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }

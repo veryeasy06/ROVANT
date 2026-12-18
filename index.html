@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0a0c" />
   <meta name="screen-orientation" content="landscape" />
-  <title>ROVANT | SURVIVE • BUILD • CONQUER</title>
+  <title>ROVANT V41 | SURVIVE • BUILD • CONQUER</title>
+  <link rel="preload" as="image" href="rovant.png">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css" />
 
   <style>
@@ -81,7 +83,7 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://esm.sh/three@0.160.0"
+        "three": "./vendor/build/three.module.min.js"
       }
     }
   </script>
@@ -111,7 +113,7 @@
   <div id="loading-screen" class="screen active">
     <div class="crown-emblem">👑</div>
     <h1 class="brand-title">ROVANT</h1>
-    <p class="subtitle">SURVIVE • BUILD • CONQUER</p>
+    <p class="subtitle">جارٍ تجهيز الردهة…</p>
     <div class="progress-bar"><div id="loading-fill" class="progress-fill"></div></div>
   </div>
 
@@ -121,7 +123,7 @@
         <span class="crown-icon">👑</span>
         <div>
           <h1 class="game-logo">ROVANT</h1>
-          <span class="edition-tag">SURVIVE • BUILD • CONQUER</span>
+          <span class="edition-tag">V41 &nbsp; / &nbsp; ARCHIPELAGO</span>
         </div>
       </div>
       <div class="top-actions">
@@ -133,8 +135,8 @@
 
     <div class="lobby-center-info">
       <div id="selected-char-badge" class="char-badge">
-        <span id="lobby-char-name">Steve</span>
-        <small id="lobby-char-desc">الشخصية الأساسية</small>
+        <span id="lobby-char-name">مؤيد</span>
+        <small id="lobby-char-desc">الزعيم الملكي</small>
       </div>
     </div>
 
@@ -181,6 +183,7 @@
         <button class="close-modal" data-close="modal-settings">✕</button>
       </div>
       <div class="settings-list">
+        <button class="royal-btn secondary" data-layout>تخصيص أزرار اللمس</button>
         <div class="setting-item">
           <label>جودة الرسوميات (أداء الهاتف)</label>
           <select id="setting-quality">
@@ -211,9 +214,9 @@
         <button class="close-modal" data-close="modal-howto">✕</button>
       </div>
       <ul class="howto-list">
-        <li><strong>الهدف:</strong> كن آخر الناجين من بين 10 مقاتلين على الجزيرة.</li>
+        <li><strong>الهدف:</strong> كن آخر الناجين من بين 36 مقاتلاً على الجزيرة.</li>
         <li><strong>الحركة والكاميرا:</strong> استخدم عصا التحكم يسار الشاشة للتحرك، واسحب في أي مكان على الشاشة لتدوير الكاميرا والتصويب. (يدعم أيضاً لوحة المفاتيح WASD والماوس).</li>
-        <li><strong>الغنائم والصناديق:</strong> اقترب من الصناديق المضيئة واضغط زر <em>جمع الغنائم</em> للحصول على أسلحة أقوى ودروع وعلاج.</li>
+        <li><strong>الغنائم والصناديق:</strong> ادخل البيوت بزر G واقترب من المعدات واضغط زر <em>جمع الغنائم</em> للحصول على أسلحة أقوى ودروع وعلاج.</li>
         <li><strong>المنطقة الآمنة:</strong> راقب الخريطة المصغرة؛ ابقَ داخل الدائرة الزرقاء لتجنب الضرر التدريجي.</li>
         <li><strong>المركبة:</strong> ابحث عن السيارة الملكية السوداء والذهبية واقترب منها لقيادتها بسرعة.</li>
       </ul>
@@ -228,7 +231,7 @@
       </div>
 
       <div class="match-stats-bar">
-        <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">10</strong></div>
+        <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">36</strong></div>
         <div class="stat-pill gold"><span class="label">الإقصاءات</span><strong id="hud-kills">0</strong></div>
         <div class="stat-pill"><span class="label">الوقت</span><strong id="hud-timer">00:00</strong></div>
         <button id="btn-pause-match" class="hud-mini-btn">⏸️</button>
@@ -239,6 +242,7 @@
     <div id="kill-feed" class="kill-feed"></div>
     <div id="damage-direction" class="damage-indicator hidden">▲</div>
 
+    <div id="optic"></div>
     <div id="crosshair" class="crosshair">
       <div class="ch-dot"></div>
       <div id="hit-marker" class="hit-marker">✕</div>
@@ -303,6 +307,7 @@
       </div>
 
       <div class="context-actions">
+        <button id="btn-door" class="context-btn gold hidden">فتح الباب • G</button>
         <button id="btn-loot" class="context-btn hidden">📦 جمع الغنائم</button>
         <button id="btn-vehicle" class="context-btn gold hidden">🏎️ ركوب السيارة</button>
       </div>
@@ -313,12 +318,18 @@
     <div class="modal-card center-card">
       <h2>⏸️ إيقاف مؤقت</h2>
       <div class="stack-btns">
+        <button id="pause-settings" class="royal-btn secondary">الإعدادات</button>
         <button id="btn-resume" class="royal-btn primary">متابعة المعركة</button>
+        <button class="royal-btn secondary" data-layout>تخصيص أزرار اللمس</button>
         <button id="btn-leave-match" class="royal-btn danger">مغادرة اللعبة</button>
       </div>
     </div>
   </div>
 
+  <section id="victory" class="hidden" aria-live="polite">
+    <div class="winner"><small>ROVANT　 /　 #1</small><strong>YOU ARE THE WINNER</strong><span>آخر الناجين</span></div>
+    <button id="skip-win">تخطّي <span>20</span> ›</button>
+  </section>
   <div id="end-screen" class="screen hidden">
     <div class="end-card">
       <div id="end-crown" class="end-crown">👑</div>
@@ -346,5 +357,21 @@
   </div>
 
   <script type="module" src="main.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./offline.js').catch(()=>console.warn('Offline cache unavailable'));
+    }
+  </script>
+  <section id="layout-editor" class="hidden">
+    <div id="layout-field"></div>
+    <div class="layout-bar">
+      <strong id="pad-note">اسحب الزر</strong>
+      <label>الحجم <input type="range" id="pad-size" min="36" max="168"></label>
+      <button id="pad-reset">افتراضي</button>
+      <button id="pad-cancel">إلغاء</button>
+      <button id="pad-save">حفظ</button>
+    </div>
+  </section>
+  <script type="module" src="controls.js"></script>
 </body>
 </html>

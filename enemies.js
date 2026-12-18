@@ -23,7 +23,7 @@ const BOT_NAMES = [
   'شبح_الغابة',
   'ملك_الرمال',
   'الصياد_الملكي',
-  'المقاتل_الأخير'
+  'المقاتل_الأخير','نسيم','سراج','برق','ليث','عاصفة','حازم','غيث','عز','سيف','باسل','ثائر','فجر','غسان','عقاب','قيصر'
 ];
 
 const BEHAVIORS = [
@@ -41,10 +41,13 @@ export class EnemyManager {
     this.bots = [];
     this.playerProtectionRemaining = 8;
 
-    this.spawnBots(20);
+    this.homes=world.editBuildings.filter(b=>!b.deleted&&Math.hypot(b.x,b.z)>135);
+    this.spawnBots(35);
   }
 
   findSpawnPosition(index, count) {
+    const house=this.homeFor(index);
+    if(house)return this.atDoor(house,4.2);
     const angle = (index / count) * Math.PI * 2 + 0.35;
 
     // توزيع دائري واسع مع اختلاف نصف القطر
@@ -74,15 +77,49 @@ export class EnemyManager {
     return new THREE.Vector3(x, y, z);
   }
 
-  spawnBots(count) {
-    const weaponKeys = [
-      'ar',
-      'smg',
-      'shotgun',
-      'pistol',
-      'sniper'
-    ];
+  homeFor(index){
+    return this.homes[Math.floor(index*this.homes.length/35)];
+  }
 
+  atDoor(b,offset){
+    const v=b.depth/2+offset;
+    const x=b.x+Math.sin(b.r)*v,z=b.z+Math.cos(b.r)*v;
+    return new THREE.Vector3(x,offset<0?b.y:this.world.getTerrainHeight(x,z),z);
+  }
+
+  patrol(bot,dt,loot){
+    const b=bot.home;
+    if(!b||b.deleted)return null;
+    const g=b.gate,o=g.collider.obb;
+    const distance=Math.hypot(bot.position.x-o.x,bot.position.z-o.z);
+    if(distance<2.6&&g.hits<6)g.open=true;
+    const stops=[1.5,-b.depth/2,1.6,5.8];
+    const goal=this.atDoor(b,stops[bot.stop]);
+    const dir=goal.sub(bot.position);dir.y=0;
+    if(dir.length()<.38){
+      if(bot.stop===1){
+        bot.visits++;
+        const crate=loot.getNearestCrate(bot.position,2);
+        if(crate&&crate.item.type==='weapon'){
+          bot.weaponId=crate.item.id;bot.ammo=WEAPON_CATALOG[bot.weaponId].magSize;
+          bot.weaponMesh.removeFromParent();bot.weaponMesh=createWeaponMesh(bot.weaponId);
+          bot.rig.weaponMount.add(bot.weaponMesh);
+          crate.opened=true;crate.mesh.removeFromParent();
+        }
+      }
+      if(++bot.stop===stops.length){
+        bot.home=null;bot.stop=0;bot.aiTimer=0;bot.cooldown=10;
+      }
+      return dir.set(0,0,0);
+    }
+    dir.normalize();
+    const delta=Math.atan2(-dir.x,-dir.z)-bot.yaw;
+    bot.yaw+=THREE.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-dt*5,dt*5);
+    return dir.multiplyScalar(.68);
+  }
+
+  spawnBots(count) {
+    const weaponKeys=Object.keys(WEAPON_CATALOG);
     for (let i = 0; i < count; i++) {
       const charTemplate = CHARACTERS[(i + 1) % CHARACTERS.length];
       const rig = buildCharacterRig(charTemplate, false);
@@ -98,7 +135,7 @@ export class EnemyManager {
       this.scene.add(rig.root);
 
       this.bots.push({
-        id: i,
+        id: i,home:this.homeFor(i),stop:0,visits:0,cooldown:0,
         name: BOT_NAMES[i],
         behavior: BEHAVIORS[i % BEHAVIORS.length],
         rig,
@@ -210,6 +247,16 @@ export class EnemyManager {
       if (!bot.alive) continue;
 
       bot.aiTimer -= dt;
+      bot.cooldown-=dt;
+      if(!bot.home&&bot.cooldown<=0&&bot.aiTimer<=0){
+        let nearest=95;
+        for(const b of this.homes){
+          if(b.deleted)continue;
+          const d=Math.hypot(bot.position.x-b.x,bot.position.z-b.z);
+          if(d<nearest&&b!==bot.previous){bot.home=b;nearest=d;}
+        }
+        bot.previous=bot.home;bot.cooldown=12;
+      }
 
       if (bot.fireCooldown > 0) {
         bot.fireCooldown -= dt;
@@ -275,7 +322,8 @@ export class EnemyManager {
       const moveDir = new THREE.Vector3();
       const spec = WEAPON_CATALOG[bot.weaponId];
 
-      if (safeZone.isOutside(bot.position)) {
+      if(bot.home?.deleted)bot.home=null;
+      if (safeZone.isOutside(bot.position)&&!bot.home) {
         moveDir.set(
           safeZone.center.x - bot.position.x,
           0,
@@ -296,10 +344,9 @@ export class EnemyManager {
         const dist = toTarget.length();
         toTarget.normalize();
 
-        bot.yaw = Math.atan2(
-          -toTarget.x,
-          -toTarget.z
-        );
+        const desired=Math.atan2(-toTarget.x,-toTarget.z);
+        const delta=Math.atan2(Math.sin(desired-bot.yaw),Math.cos(desired-bot.yaw));
+        bot.yaw+=THREE.MathUtils.clamp(delta,-dt*2.3,dt*2.3);
 
         if (
           bot.behavior === 'aggressive' ||
@@ -335,8 +382,18 @@ export class EnemyManager {
           eyeTo
         );
 
+        if(blocked||bot.tracked!==targetPos){
+          bot.tracked=blocked?null:targetPos;
+          bot.reaction=.32+Math.random()*.48;
+          bot.focus=eyeTo.clone();
+        }
+        if(blocked||bot.reloadTimer>0){
+          moveDir.set(-toTarget.z,0,toTarget.x).multiplyScalar(i%2?1:-1);
+        }
+        bot.reaction-=dt;
+        bot.focus.lerp(eyeTo,1-Math.exp(-dt*4.5));
         if (
-          !blocked &&
+          !blocked && bot.reaction<=0 && Math.abs(delta)<.14 &&
           bot.fireCooldown <= 0 &&
           bot.reloadTimer <= 0
         ) {
@@ -349,16 +406,18 @@ export class EnemyManager {
             bot.fireCooldown =
               spec.fireRate * (1.8 + Math.random() * 1.1);
 
-            if (spawnTracer) {
-              spawnTracer(eyeFrom, eyeTo);
-            }
-
-            const hitChance = Math.max(
-              0.18,
-              0.58 - dist / 140
-            );
-
-            if (Math.random() < hitChance) {
+            const error=.48+dist*(.012+spec.spread*.42)+moveDir.length()*.18;
+            const impact=bot.focus.clone();
+            impact.x+=(Math.random()*2-1)*error;
+            impact.z+=(Math.random()*2-1)*error;
+            impact.y+=(Math.random()*2-1)*error;
+            const muzzle=bot.weaponMesh.getObjectByName('muzzleFlash');
+            const start=muzzle?muzzle.getWorldPosition(new THREE.Vector3()):eyeFrom;
+            if(spawnTracer)spawnTracer(start,impact);
+            const ray=new THREE.Ray(start,impact.clone().sub(start).normalize());
+            const low=targetPos.clone();low.y+=.38;
+            const high=targetPos.clone();high.y+=targetType==='player'&&player.isCrouching?1:1.55;
+            if(ray.distanceSqToSegment(low,high)<.36**2&&!this.world.checkRayBlocked(start,impact)){
               const dmg = spec.damage * 0.55;
 
               if (targetType === 'player') {
@@ -385,7 +444,11 @@ export class EnemyManager {
           }
         }
 
+      } else if(bot.home){
+        bot.tracked=null;
+        moveDir.copy(this.patrol(bot,dt,lootManager));
       } else {
+        bot.tracked=null;
         // سلوك البحث عن الصناديق
         if (
           bot.behavior === 'looter' &&
@@ -450,30 +513,29 @@ export class EnemyManager {
       const speed =
         bot.behavior === 'stealth' ? 4.6 : 5.4;
 
-      bot.position.addScaledVector(
-        moveDir,
-        speed * dt
-      );
-
-      bot.position.y = this.world.getTerrainHeight(
-        bot.position.x,
-        bot.position.z
-      );
-
-      this.world.resolveCollisions(
-        bot.position,
-        0.55
-      );
-
-      bot.position.y = this.world.getTerrainHeight(
-        bot.position.x,
-        bot.position.z
-      );
-
+      const pos=bot.position;
+      const travel=speed*dt;
+      const attempt=(dx,dz)=>{
+        const x=pos.x+dx*travel,z=pos.z+dz*travel;
+        if(this.world.playerBlocked(x,z,pos.y,.34,1.8,.38,pos.x,pos.z))return false;
+        const y=this.world.playerSupport(x,z,pos.y,.38);
+        if(y-pos.y>.42||y<-.5)return false;
+        pos.set(x,y,z);return true;
+      };
+      const moved=attempt(moveDir.x,moveDir.z);
+      if(!moved){
+        bot.stuck=(bot.stuck||0)+dt;
+        if(!bot.home||bot.stuck>.8){
+          const side=i%2?1:-1;
+          attempt(moveDir.z*side,-moveDir.x*side);
+        }
+        if(bot.stuck>3){bot.home=null;bot.stop=0;bot.stuck=0;bot.aiTimer=0;}
+      }else bot.stuck=0;
+      bot.rig.root.visible=bot.position.distanceToSquared(player.position)<550**2;
       bot.rig.root.position.copy(bot.position);
       bot.rig.root.rotation.y = bot.yaw;
 
-      bot.animTime += dt * 8;
+      bot.animTime += dt * (bot.home?6:8);
 
       const swing = moveDir.lengthSq() > 0.01
         ? Math.sin(bot.animTime) * 0.45
@@ -481,6 +543,9 @@ export class EnemyManager {
 
       bot.rig.leftLeg.rotation.x = swing;
       bot.rig.rightLeg.rotation.x = -swing;
+      bot.rig.leftArm.rotation.x=-swing*.65;
+      bot.rig.torso.rotation.y=swing*.22;
+      bot.rig.headGroup.position.y=1.78+Math.abs(swing)*.055;
     }
   }
 }

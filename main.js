@@ -1,3 +1,4 @@
+import {setupPreferences} from './preferences.js';
 
 import * as THREE from 'three';
 import { WorldEditor } from './editor.js';
@@ -6,7 +7,7 @@ import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
 import { WEAPON_CATALOG } from './weapons.js';
 import { IslandWorld } from './world.js';
 import { SafeZone } from './safezone.js';
-import { RoyalVehicle } from './vehicles.js';
+import { RoyalVehicle, spawnFleet } from './vehicles.js';
 import { LootManager } from './inventory.js';
 import { EnemyManager } from './enemies.js';
 import { UIController } from './interface.js';
@@ -21,7 +22,8 @@ class ROVANTGame {
       powerPreference: 'high-performance'
     });
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const mobile=matchMedia('(pointer:coarse)').matches;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,mobile?1:1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -39,9 +41,12 @@ class ROVANTGame {
 
     this.sound = new SoundEngine();
     this.selectedCharacter = CHARACTERS[0];
-    this.quality = 'medium';
+    this.quality = mobile?'low':'medium';
+    document.getElementById('setting-quality').value=this.quality;
+    this.renderer.shadowMap.enabled=!mobile;
     this.sensitivity = 1.0;
 
+    document.body.classList.remove('scoped');
     this.mode = 'lobby';
     this.paused = false;
     this.matchTime = 0;
@@ -148,6 +153,13 @@ class ROVANTGame {
     for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['خروج F8',()=>this.adminKey('F8')]]){
       const b=document.createElement('button');b.textContent=label;b.dataset.adminAction=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
     }
+    this.doorButton=document.getElementById('btn-door');
+    this.doorButton.onclick=()=>{
+      const gate=this.world?.nearestDoor;
+      if(gate&&!this.adminFly&&!this.player.inVehicle)gate.open=!gate.open;
+    };
+    setupPreferences(this);
+    document.getElementById('skip-win').onclick=()=>{if(this.winUntil)this.endMatch(true);};
     this.bindGlobalControls();
     this.simulateBoot();
   }
@@ -234,7 +246,7 @@ class ROVANTGame {
     const btn = document.getElementById('btn-camera');
     if (!btn) return;
 
-    btn.textContent = this.cameraMode === 'third' ? '👁️' : '📷';
+    btn.title=this.cameraMode==='third'?'منظور أول':'منظور ثالث';
   }
 
   toggleCamera() {
@@ -257,6 +269,7 @@ class ROVANTGame {
         clearInterval(iv);
         document.getElementById('loading-screen').classList.add('hidden');
         this.enterLobby();
+        window.__GAME_BOOTED__=true;
         this.lastTime = performance.now();
         requestAnimationFrame((t) => this.loop(t));
       }
@@ -270,6 +283,30 @@ class ROVANTGame {
   }
 
   clearScene() {
+    // Streamed-out meshes still own GPU buffers. Release each shared resource once.
+    const resources = new Set();
+    const collect = obj => {
+      if (obj.geometry) resources.add(obj.geometry);
+      if (obj.isInstancedMesh) resources.add(obj);
+      if (obj.shadow) resources.add(obj.shadow);
+      if (!obj.material) return;
+      for (const mat of [obj.material].flat()) {
+        if (resources.has(mat)) continue;
+        resources.add(mat);
+        for (const value of Object.values(mat)) {
+          if (value?.isTexture) resources.add(value);
+        }
+      }
+    };
+    for (const entry of this.world?.streamEntries || []) {
+      if (!entry.obj.parent) entry.obj.traverse(collect);
+    }
+    for (const child of this.scene.children) {
+      if (child !== this.camera) child.traverse(collect);
+    }
+    for (const resource of resources) resource.dispose();
+    this.world = null;
+    this.lobbyRig = null;
     for (const child of [...this.scene.children]) {
       if (child !== this.camera) {
         this.scene.remove(child);
@@ -281,9 +318,11 @@ class ROVANTGame {
   }
 
   enterLobby() {
+    this.clearVictory();
     this.resetAdmin();
     this.clearFirstPersonRig();
 
+    document.body.classList.remove('scoped');
     this.mode = 'lobby';
     this.paused = false;
     this.isFiring = false;
@@ -296,9 +335,12 @@ class ROVANTGame {
 
     this.clearScene();
 
-    this.world = new IslandWorld(this.scene, this.quality);
-    this.editor.restore();
-    this.world.updateStreaming({x:0,y:0,z:0},true);
+    this.ui.mapImage=null;this.ui.mapWorld=null;
+    this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
+    this.scene.background=new THREE.Color(0x172438);
+    this.scene.add(new THREE.HemisphereLight(0xffe8c7,0x8191aa,2));
+    const key=new THREE.DirectionalLight(0xffd796,3);
+    key.position.set(3,5,3);this.scene.add(key);
     this.buildLobbyShowcase();
     this.sound.startBGM('lobby');
   }
@@ -308,7 +350,7 @@ class ROVANTGame {
 
     this.lobbyRig = buildCharacterRig(this.selectedCharacter, true);
 
-    const y = this.world.getTerrainHeight(0, 6);
+    const y = 0;
     this.lobbyRig.root.position.set(0, y, 6);
     this.lobbyRig.root.rotation.y = Math.PI + 0.25;
     this.scene.add(this.lobbyRig.root);
@@ -337,8 +379,19 @@ class ROVANTGame {
 
     this.clearFirstPersonRig();
     this.sound.init();
+    const loading=document.getElementById('loading-screen');
+    loading.querySelector('.subtitle').textContent='جارٍ تجهيز الجزر والمركبات…';
+    loading.classList.remove('hidden');
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      try{this.prepareBattle();loading.classList.add('hidden');}
+      catch(err){loading.querySelector('.subtitle').textContent='تعذّر بدء الجولة. أعد تحميل الصفحة.';throw err;}
+    }));
+  }
+
+  prepareBattle(){
 
     this.mode = 'battle';
+    document.body.classList.remove('scoped');
     this.paused = false;
     this.matchTime = 0;
     this.kills = 0;
@@ -369,11 +422,13 @@ class ROVANTGame {
 
     this.player.position.set(
       0,
-      this.world.getTerrainHeight(0, 0),
-      0
+      this.world.getTerrainHeight(0, 9),
+      9
     );
 
-    this.vehicle = new RoyalVehicle(this.scene, this.world, 12, 16);
+    this.fleet=spawnFleet(this.scene,this.world);
+    if(!this.fleet.length)this.fleet.push(new RoyalVehicle(this.scene,this.world,12,16));
+    this.vehicle=this.fleet[0];
     this.lootManager = new LootManager(this.scene, this.world);
     this.enemyManager = new EnemyManager(this.scene, this.world);
 
@@ -429,6 +484,8 @@ class ROVANTGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      if(this.paused)return;
+      if(this.winUntil&&e.code==='Escape'){this.endMatch(true);return;}
       if(this.editor.key(e))return;
       this.keys[e.code] = true;
 
@@ -441,6 +498,7 @@ class ROVANTGame {
       if (e.code === 'Space') this.player.jump();
       if (e.code === 'KeyR') this.player.startReload(this.sound);
       if (e.code === 'KeyQ') this.player.swapWeapon();
+      if(e.code==='KeyG'&&!e.repeat)this.doorButton.click();
       if (e.code === 'KeyF') this.collectNearbyLoot();
       if (e.code === 'KeyE') this.toggleVehicle();
       if (e.code === 'KeyH') this.lootManager.useMedkit(this.player, this.sound);
@@ -454,7 +512,7 @@ class ROVANTGame {
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if(this.editor.active)return;
+      if(this.editor.active||this.paused)return;
       if (this.mode === 'battle' && e.button === 0) {
         this.isFiring = true;
 
@@ -469,7 +527,12 @@ class ROVANTGame {
       }
     });
 
-    window.addEventListener('mouseup', () => {
+    this.canvas.addEventListener('contextmenu',e=>e.preventDefault());
+    this.canvas.addEventListener('mousedown',e=>{
+      if(e.button===2&&this.mode==='battle'&&!this.adminFly)this.player.isAiming=true;
+    });
+    window.addEventListener('mouseup', e => {
+      if(e.button===2&&this.player)this.player.isAiming=false;
       this.isFiring = false;
     });
 
@@ -486,11 +549,11 @@ class ROVANTGame {
   rotateCamera(dx, dy) {
     if (!this.player) return;
 
-    const factor = 0.0045 * this.sensitivity;
+    const factor = 0.0045 * this.sensitivity * (this.player?.isAiming?this.ads:1) / (this.player?.isAiming ? this.player.gear.scope||1.4 : 1);
     this.player.yaw -= dx * factor;
 
     this.player.pitch = THREE.MathUtils.clamp(
-      this.player.pitch + dy * factor,
+      this.player.pitch + dy * factor*this.invert,
       this.adminFly ? -1.55 : -0.45,
       this.adminFly ? 1.55 : 0.72
     );
@@ -502,7 +565,7 @@ class ROVANTGame {
     const crate = this.lootManager.getNearestCrate(this.player.position);
 
     if (crate) {
-      this.lootManager.collectCrate(crate, this.player, this.sound);
+      if(!this.lootManager.collectCrate(crate, this.player, this.sound))return;
       this.spawnBurst(crate.position, 0xf5b942);
     }
   }
@@ -538,7 +601,7 @@ class ROVANTGame {
     p.recoilOffset = spec.recoil;
     p.pitch = Math.max(-0.45, p.pitch - spec.recoil * 0.45);
 
-    this.sound.playGunshot(spec.id);
+    this.sound.playGunshot(spec.family||spec.id);
 
     const weaponMeshes = [
       p.weaponMesh,
@@ -604,7 +667,13 @@ class ROVANTGame {
         }
       }
 
-      this.spawnTracer(startPos, endPos, 0xffe07d);
+      const gun=this.cameraMode==='first'?p.firstPersonWeaponMesh:p.weaponMesh;
+      const muzzle=gun?.getObjectByName('muzzleFlash');
+      const source=muzzle?muzzle.getWorldPosition(new THREE.Vector3()):startPos;
+      if(this.world.damageDoor(startPos,endPos)){
+        this.spawnBurst(endPos,0xa87b4f);hitBot=null;
+      }
+      this.spawnTracer(source,endPos,0xffd080);
 
       if (hitBot) {
         this.sound.playHit();
@@ -635,7 +704,9 @@ class ROVANTGame {
 
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
-    this.tracers.push({ line, life: 0.08 });
+    const life=THREE.MathUtils.clamp(from.distanceTo(to)/480,.045,.24);
+    line.frustumCulled=false;
+    this.tracers.push({line,life,span:life,from:from.clone(),to:to.clone()});
   }
 
   spawnBurst(pos, color) {
@@ -686,7 +757,9 @@ class ROVANTGame {
 
     this.updatePlayerVisibility();
 
-    const targetFov = p.isAiming ? 55 : (p.isSprinting ? 75 : 72);
+    const zoom=p.isAiming&&!p.inVehicle?p.gear.scope:0;
+    document.body.classList.toggle('scoped',!!zoom);
+    const targetFov = zoom?2*Math.atan(Math.tan(Math.PI/5)/zoom)*180/Math.PI:p.isAiming ? 55 : (p.isSprinting ? this.fov+3 : this.fov);
 
     this.camera.fov = THREE.MathUtils.lerp(
       this.camera.fov,
@@ -751,10 +824,37 @@ class ROVANTGame {
     this.camera.lookAt(lookTarget);
   }
 
+  startVictory(){
+    if(this.winUntil)return;
+    this.winUntil=performance.now()+20000;
+    this.sound.playVictory();
+    document.exitPointerLock?.();
+    const banner=document.getElementById('victory');
+    banner.classList.remove('hidden');
+    for(let i=0;i<42;i++){
+      const spark=document.createElement('i');
+      spark.style.left=(i*61%100)+'%';
+      spark.style.animationDelay=-(i%17)*.27+'s';
+      spark.style.animationDuration=(3+i%6*.55)+'s';
+      banner.append(spark);
+    }
+    this.winTimer=setTimeout(()=>this.endMatch(true),20000);
+  }
+
+  clearVictory(){
+    clearTimeout(this.winTimer);this.winUntil=0;
+    const banner=document.getElementById('victory');
+    banner.classList.add('hidden');
+    banner.querySelectorAll('i').forEach(el=>el.remove());
+  }
+
   endMatch(won) {
     if (this.mode === 'ended') return;
 
     this.resetAdmin();
+    this.clearVictory();
+    document.body.classList.remove('scoped');
+    for(const id of ['pause-menu','layout-editor','modal-settings'])document.getElementById(id).classList.add('hidden');
     this.mode = 'ended';
     this.isFiring = false;
 
@@ -770,7 +870,6 @@ class ROVANTGame {
     endScreen.classList.remove('hidden');
 
     if (won) {
-      this.sound.playVictory();
       document.getElementById('end-crown').textContent = '👑';
       document.getElementById('end-title').textContent = 'أنت المنتصر! 👑';
       document.getElementById('end-subtitle').textContent = 'أنت آخر الناجين!';
@@ -799,6 +898,8 @@ class ROVANTGame {
     this.lastTime = now;
 
     if (this.mode === 'lobby') {
+      if(this.lastLobbyFrame&&now-this.lastLobbyFrame<60)return;
+      this.lastLobbyFrame=now;
       if (this.lobbyRig) {
         this.lobbyRig.root.rotation.y += dt * 0.45;
       }
@@ -808,7 +909,9 @@ class ROVANTGame {
     }
 
     if (this.mode === 'battle' && !this.paused) {
-      this.matchTime += dt;
+      if(this.winUntil){
+        document.querySelector('#skip-win span').textContent=Math.ceil(Math.max(0,this.winUntil-performance.now())/1000);
+      }else this.matchTime+=dt;
 
       const kbInput = {
         x: this.moveInput.x,
@@ -819,7 +922,7 @@ class ROVANTGame {
       if (this.keys['KeyS'] || this.keys['ArrowDown']) kbInput.y = -1;
       if (this.keys['KeyA'] || this.keys['ArrowLeft']) kbInput.x = -1;
       if (this.keys['KeyD'] || this.keys['ArrowRight']) kbInput.x = 1;
-      if (this.keys['ShiftLeft']) this.player.isSprinting = true;
+      if(!matchMedia('(pointer:coarse)').matches)this.player.isSprinting=!!this.keys.ShiftLeft;
 
       if(this.admin) {
         this.player.hp=this.player.maxHp; this.player.shield=this.player.maxShield;
@@ -827,11 +930,23 @@ class ROVANTGame {
       }
       if(this.adminFly) this.updateAdminFlight(dt,kbInput);
       else this.player.update(dt, kbInput, this.world, this.sound);
+      {
+        let best=Infinity;
+        for(const v of this.fleet){
+          const d=v.position.distanceToSquared(this.player.position);
+          v.mesh.visible=d<360000;
+          if(!this.player.inVehicle&&d<best){best=d;this.vehicle=v;}
+        }
+      }
       this.vehicle.update(dt, kbInput);
-      if(!this.admin || this.adminZone) this.safeZone.update(dt);
-      this.lootManager.update(dt);
+      if(!this.winUntil&&(!this.admin || this.adminZone)) this.safeZone.update(dt);
+      this.world.updateDoors(dt,this.player.position);
+      const door=this.world.nearestDoor;
+      this.doorButton.classList.toggle('hidden',!door||this.adminFly||this.player.inVehicle);
+      if(door)this.doorButton.textContent=door.open?'إغلاق • G':'فتح • G';
+      this.lootManager.update(dt,this.player.position,this.player.gear);
 
-      if (this.safeZone.isOutside(this.player.position)) {
+      if (!this.winUntil&&this.safeZone.isOutside(this.player.position)) {
         this.player.takeDamage(this.safeZone.damagePerSec * dt);
       }
 
@@ -853,7 +968,12 @@ class ROVANTGame {
       );
 
       for (let i = this.tracers.length - 1; i >= 0; i--) {
-        this.tracers[i].life -= dt;
+        const shot=this.tracers[i];
+        shot.life-=dt;
+        const t=Math.min(1,1-shot.life/shot.span);
+        const start=shot.from.clone().lerp(shot.to,Math.max(0,t-.23));
+        const end=shot.from.clone().lerp(shot.to,t);
+        shot.line.geometry.setFromPoints([start,end]);
 
         if (this.tracers[i].life <= 0) {
           this.scene.remove(this.tracers[i].line);
@@ -904,7 +1024,7 @@ class ROVANTGame {
       if (!this.admin && !this.player.alive) {
         this.endMatch(false);
       } else if (!this.admin && aliveBots === 0) {
-        this.endMatch(true);
+        this.startVictory();
       }
     }
 

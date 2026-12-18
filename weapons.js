@@ -78,9 +78,27 @@ export const WEAPON_CATALOG = {
   }
 };
 
-export function createWeaponMesh(weaponId) {
+// Family controls the silhouette and animation. The compact stats are game balance values.
+const variants = [
+  ['ar','M4',31,30,.105],['ar','AKM',39,30,.135],['ar','SCAR-L',33,30,.12],
+  ['ar','AUG',32,30,.11],['ar','G36',30,30,.10],['ar','FAMAS',27,25,.09],
+  ['smg','MP5',22,30,.075],['smg','Vector',19,19,.055],['smg','UMP45',27,25,.09],
+  ['smg','P90',20,50,.08],['smg','Uzi',18,25,.06],
+  ['sniper','AWM',96,5,1.65],['sniper','Kar98k',83,5,1.4],['sniper','M24',88,5,1.5],
+  ['sniper','SKS',51,10,.34],['sniper','Mini-14',44,20,.28],
+  ['shotgun','S12K',12,5,.42],['shotgun','S686',16,2,.28],
+  ['shotgun','M870',14,7,.8],['pistol','P92',23,15,.21]
+];
+for(const [i,[family,name,damage,magSize,fireRate]] of variants.entries()){
+  const id=name.toLowerCase();
+  WEAPON_CATALOG[id]={...WEAPON_CATALOG[family],family,id,name,damage,magSize,fireRate,
+    color:[0x35444a,0x644436,0x837556,0x475041,0x34323a][i%5],variant:i+1};
+}
+
+export function createWeaponMesh(weaponId, optic=0) {
   const spec = WEAPON_CATALOG[weaponId] || WEAPON_CATALOG.pistol;
   const group = new THREE.Group();
+  weaponId=spec.family||weaponId;
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: spec.color,
@@ -123,12 +141,28 @@ export function createWeaponMesh(weaponId) {
     group.add(body, mag);
   }
 
+  const variant=spec.variant||0;
+  const length=weaponId==='sniper'?.95:weaponId==='pistol'?.2:weaponId==='smg'?.36:.5;
+  function tube(r,l,y,z,mat){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,10),mat);
+    m.rotation.x=Math.PI/2;m.position.set(0,y,z);group.add(m);
+  }
+  tube(.026,length,.018,-length*.64,bodyMat);
+  tube(.031,.06,.018,-length*1.12,goldTrim);
+  if(weaponId!=='pistol'){
+    const grip=new THREE.Mesh(new THREE.CapsuleGeometry(.044,.11,3,8),bodyMat);
+    grip.position.set(0,-.11,.17);grip.rotation.x=-.28;group.add(grip);
+    for(let i=0;i<4+variant%5;i++)tube(.045,.013,.018,-length*.64-i*.019,goldTrim);
+    const stock=new THREE.Mesh(new THREE.CapsuleGeometry(.062,.15+variant*.004,3,8),bodyMat);
+    stock.position.set(0,-.02,length*.58);stock.rotation.x=1.43;group.add(stock);
+  }
+  if(optic&&weaponId!=='sniper')tube(.04,.1+optic*.03,.105,0,goldTrim);
   // وميض فوهة السلاح
   const muzzle = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0 })
   );
-  muzzle.position.set(0, 0.02, weaponId === 'sniper' ? -0.95 : -0.48);
+  muzzle.position.set(0, 0.02, -length*1.17);
   muzzle.name = 'muzzleFlash';
   group.add(muzzle);
 

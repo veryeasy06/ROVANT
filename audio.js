@@ -2,6 +2,7 @@
 export class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.master=this.music=this.effects=this.footsteps=1;
     this.enabled = true;
     this.bgmInterval = null;
     this.bgmMode = 'none';
@@ -23,7 +24,9 @@ export class SoundEngine {
     if (!val) this.stopBGM();
   }
 
-  playTone(freq, type, duration, vol = 0.2, slideTo = null) {
+  playTone(freq, type, duration, vol = 0.2, slideTo = null,channel='effects') {
+    vol*=this.master*this[channel];
+    if(!vol)return;
     if (!this.enabled) return;
     this.init();
     const now = this.ctx.currentTime;
@@ -42,7 +45,9 @@ export class SoundEngine {
     osc.stop(now + duration);
   }
 
-  playNoise(duration, vol = 0.25, filterFreq = 1200, filterType = 'bandpass') {
+  playNoise(duration, vol = 0.25, filterFreq = 1200, filterType = 'bandpass',channel='effects') {
+    vol*=this.master*this[channel];
+    if(!vol)return;
     if (!this.enabled) return;
     this.init();
     const now = this.ctx.currentTime;
@@ -117,7 +122,7 @@ export class SoundEngine {
     this.stepTimer -= dt;
     if (this.stepTimer <= 0) {
       this.stepTimer = isSprinting ? 0.3 : 0.46;
-      this.playNoise(0.05, 0.07, 320, 'lowpass');
+      this.playNoise(0.05, 0.07, 320, 'lowpass','footsteps');
     }
   }
 
@@ -155,10 +160,10 @@ export class SoundEngine {
       if (!this.enabled) return;
       if (mode === 'lobby') {
         const freq = lobbyScale[step % lobbyScale.length];
-        this.playTone(freq, 'sine', 0.45, 0.06);
+        this.playTone(freq, 'sine', 0.45, 0.06,null,'music');
       } else if (mode === 'battle') {
         const freq = battleBass[step % battleBass.length];
-        this.playTone(freq, 'triangle', 0.25, 0.05);
+        this.playTone(freq, 'triangle', 0.25, 0.05,null,'music');
       }
       step++;
     }, mode === 'lobby' ? 520 : 380);
