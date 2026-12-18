@@ -1,5 +1,6 @@
 
 import * as THREE from 'three';
+import { WorldEditor } from './editor.js';
 import { SoundEngine } from './audio.js';
 import { CHARACTERS, PlayerController, buildCharacterRig } from './player.js';
 import { WEAPON_CATALOG } from './weapons.js';
@@ -140,11 +141,13 @@ class ROVANTGame {
     this.adminPanel = document.createElement('div');
     Object.assign(this.adminPanel.style, {position:'fixed',top:'12px',left:'12px',zIndex:'9999',background:'#111d',color:'#fff',padding:'10px',font:'13px monospace',whiteSpace:'pre-line',pointerEvents:'none',display:'none'});
     document.body.appendChild(this.adminPanel);
+    this.editor=new WorldEditor(this);
     this.bindGlobalControls();
     this.simulateBoot();
   }
 
   resetAdmin() {
+    this.editor?.close();
     if(this.player) this.player.adminGod = false;
     this.admin = this.adminFly = this.adminFree = false;
     this.adminPanel.style.display = 'none';
@@ -287,6 +290,7 @@ class ROVANTGame {
     this.clearScene();
 
     this.world = new IslandWorld(this.scene, this.quality);
+    this.editor.restore();
     this.buildLobbyShowcase();
     this.sound.startBGM('lobby');
   }
@@ -343,6 +347,7 @@ class ROVANTGame {
     this.clearScene();
 
     this.world = new IslandWorld(this.scene, this.quality);
+    this.editor.restore();
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
@@ -415,6 +420,7 @@ class ROVANTGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      if(this.editor.key(e))return;
       this.keys[e.code] = true;
 
       if (this.mode !== 'battle' || !this.player) return;
@@ -439,6 +445,7 @@ class ROVANTGame {
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
+      if(this.editor.active)return;
       if (this.mode === 'battle' && e.button === 0) {
         this.isFiring = true;
 
@@ -862,7 +869,7 @@ class ROVANTGame {
       if(!this.adminFly) this.updateCamera(dt);
       if(this.admin) {
         const a=this.adminFly?this.adminPosition:this.player.position;
-        this.adminPanel.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
+        this.adminPanel.textContent=`ROVANT DEV | ${Math.round(1/Math.max(dt,.001))} FPS (estimate)\nF8 Exit | F9 Fly | F7 Free camera | F2 Editor\nF10 Noclip: ${this.adminNoclip} | F6 Bots: ${this.adminBots} | F4 Zone: ${this.adminZone}\n+/- Speed: ${this.adminSpeed} m/s | XYZ ${a.x.toFixed(0)}, ${a.y.toFixed(0)}, ${a.z.toFixed(0)}`;
       }
 
       const aliveBots = this.enemyManager.bots.filter(b => b.alive).length;
