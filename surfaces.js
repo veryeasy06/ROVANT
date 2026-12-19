@@ -12,10 +12,17 @@ export async function prepareSurfaces(){
   }));
 }
 
-export function surface(name,colour=true){
+export function surface(name,colour=true,scale=1){
   const source=images.get(name);
   if(!source&&typeof Image!=='undefined')throw new Error('Missing local material '+name);
-  const t=new THREE.Texture(source);
+  let pixels=source;
+  if(source&&scale<1){
+    pixels=document.createElement('canvas');
+    pixels.width=source.width*scale;
+    pixels.height=source.height*scale;
+    pixels.getContext('2d').drawImage(source,0,0,pixels.width,pixels.height);
+  }
+  const t=new THREE.Texture(pixels);
   t.name=name;
   if(colour)t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;

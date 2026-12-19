@@ -46,3 +46,8 @@
 فحص 04 و06 و07 و10 فعلياً. ظهر الخشب في المناطق الداخلية داكناً فرُفعت إضاءته الذاتية قليلاً. أضيفت أحواض وزهور ومقاعد وعبور في العاصمة دون حواجز تصادم جديدة. التالي الجودة.
 
 الملفات: housing.js offline.js surfaces.js world.js ASSETS_LICENSES.md textures/asphalt.webp textures/bark.webp textures/bricks.webp textures/cliff.webp textures/day.webp textures/field-normal.webp textures/oak.webp textures/road-normal.webp textures/stucco.webp textures/terrain.webp textures/tiles.webp
+
+## 10 Profiles | scalable textures, forests, terrain, shadows, water and Ultra
+تشغيل المستويات الأربعة بكروميوم. أظهر Low عند 640×360 سطح رسم 544×306 بلا أطلس ظل و213 منزلاً، وHigh وUltra حجم 640×360 و215 منزلاً مع ظلال. خصائص العالم تُقرأ عند بدء الجولة. التالي قياس الموارد وتحسينها.
+
+الملفات: profiles.js index.html offline.js surfaces.js terrain.js world.js

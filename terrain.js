@@ -76,7 +76,8 @@ if(altitude<10.)turf=mix(turf,layerAt(vec2(1.,0.),site*.18)*vec3(.96,.85,.63),1.
 diffuseColor.rgb=turf;
 `;
 export function terrainMaterial(quality){
-  const mat=new THREE.MeshStandardMaterial({map:surface('terrain',false),roughness:.93});
+  const mat=new THREE.MeshStandardMaterial({map:surface('terrain',false,quality==='low'?.5:1),roughness:.93});
+  mat.map.anisotropy=quality==='ultra'?8:quality==='high'?4:1;
   if(quality!=='low'){
     mat.normalMap=surface('field-normal',false);
     mat.normalScale.setScalar(.38);
