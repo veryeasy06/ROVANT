@@ -5,43 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0a0c" />
   <meta name="screen-orientation" content="landscape" />
-  <title>ROVANT V41 | SURVIVE • BUILD • CONQUER</title>
+  <title>ROVANT V43 | SURVIVE • BUILD • CONQUER</title>
   <link rel="preload" as="image" href="rovant.png">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css" />
-
-  <style>
-    /* تصغير أشرطة الصحة والدرع */
-    .bars-container {
-      width: 170px !important;
-      max-width: 35vw !important;
-      gap: 4px !important;
-    }
-
-    .bar-row {
-      height: 13px !important;
-      gap: 5px !important;
-    }
-
-    .bar-track {
-      height: 8px !important;
-    }
-
-    .bar-icon {
-      font-size: 12px !important;
-    }
-
-    .bar-num {
-      font-size: 10px !important;
-    }
-
-    @media (max-width: 700px) and (orientation: landscape) {
-      .bars-container {
-        width: 145px !important;
-        max-width: 30vw !important;
-      }
-    }
-  </style>
 
   <script>
     window.__GAME_BOOTED__ = false;
@@ -111,7 +78,7 @@
   <div id="flash-overlay" class="fx-overlay"></div>
 
   <div id="loading-screen" class="screen active">
-    <div class="crown-emblem">👑</div>
+    <div class="crown-emblem">✦</div>
     <h1 class="brand-title">ROVANT</h1>
     <p class="subtitle">جارٍ تجهيز الردهة…</p>
     <div class="progress-bar"><div id="loading-fill" class="progress-fill"></div></div>
@@ -120,10 +87,10 @@
   <div id="main-menu" class="screen">
     <header class="lobby-header">
       <div class="logo-box">
-        <span class="crown-icon">👑</span>
+        <span class="crown-icon">✦</span>
         <div>
           <h1 class="game-logo">ROVANT</h1>
-          <span class="edition-tag">V41 &nbsp; / &nbsp; ARCHIPELAGO</span>
+          <span class="edition-tag">V43 &nbsp; / &nbsp; ARCHIPELAGO</span>
         </div>
       </div>
       <div class="top-actions">
@@ -135,8 +102,8 @@
 
     <div class="lobby-center-info">
       <div id="selected-char-badge" class="char-badge">
-        <span id="lobby-char-name">مؤيد</span>
-        <small id="lobby-char-desc">الزعيم الملكي</small>
+        <span id="lobby-char-name">الكشّاف</span>
+        <small id="lobby-char-desc">فريق روفان</small>
       </div>
     </div>
 
@@ -185,11 +152,12 @@
       <div class="settings-list">
         <button class="royal-btn secondary" data-layout>تخصيص أزرار اللمس</button>
         <div class="setting-item">
-          <label>جودة الرسوميات (أداء الهاتف)</label>
+          <label>جودة الرسوميات <small>تفاصيل العالم تتغيّر بالجولة التالية</small></label>
           <select id="setting-quality">
             <option value="low">منخفضة (أعلى سلاسة)</option>
             <option value="medium" selected>متوسطة (متوازنة)</option>
             <option value="high">عالية (ظلال وتفاصيل)</option>
+            <option value="ultra">فائقة (Ultra)</option>
           </select>
         </div>
         <div class="setting-item">
@@ -214,30 +182,38 @@
         <button class="close-modal" data-close="modal-howto">✕</button>
       </div>
       <ul class="howto-list">
-        <li><strong>الهدف:</strong> كن آخر الناجين من بين 36 مقاتلاً على الجزيرة.</li>
-        <li><strong>الحركة والكاميرا:</strong> استخدم عصا التحكم يسار الشاشة للتحرك، واسحب في أي مكان على الشاشة لتدوير الكاميرا والتصويب. (يدعم أيضاً لوحة المفاتيح WASD والماوس).</li>
-        <li><strong>الغنائم والصناديق:</strong> ادخل البيوت بزر G واقترب من المعدات واضغط زر <em>جمع الغنائم</em> للحصول على أسلحة أقوى ودروع وعلاج.</li>
-        <li><strong>المنطقة الآمنة:</strong> راقب الخريطة المصغرة؛ ابقَ داخل الدائرة الزرقاء لتجنب الضرر التدريجي.</li>
-        <li><strong>المركبة:</strong> ابحث عن السيارة الملكية السوداء والذهبية واقترب منها لقيادتها بسرعة.</li>
+        <li>واجه ٣٥ مقاتلًا وابقَ داخل الدائرة الزرقاء حتى تكون آخر الناجين.</li>
+        <li>على الهاتف حرّك العصا واسحب لتدوير الكاميرا. يمكنك ترتيب الأزرار من إعدادات التحكم.</li>
+        <li>اضغط على الخريطة المصغرة أو زر M لتحديد وجهتك. يتوقف اللعب أثناء فتح الخريطة.</li>
+        <li>تحرّك بأزرار WASD واركض مع Shift. استخدم المسافة للقفز و C للانحناء و V لتبديل المنظور.</li>
+        <li>ابحث عن الغنائم داخل البيوت. اضغط G للباب و F للجمع و H للعلاج. ينكسر الباب بعد ست إصابات.</li>
+        <li>صوّب بزر الفأرة الأيمن وأطلق بالأيسر. استخدم R للتلقيم و Q لتبديل السلاح.</li>
+        <li>ابحث عن المركبات قرب الطرق واضغط E للركوب أو النزول.</li>
       </ul>
     </div>
   </div>
 
   <div id="battle-hud" class="hidden">
     <div class="hud-top">
-      <div class="minimap-wrapper">
-        <canvas id="minimap-canvas" width="130" height="130"></canvas>
-        <div id="zone-timer-badge" class="zone-badge">المنطقة: 01:00</div>
+      <div class="round-info">
+        <div class="round-brand"><svg viewBox="0 0 48 38" aria-hidden="true"><path d="M1 3h37l7 7-4 9-10 4 12 13H30L15 17h17l3-6H9Z M9 13h9l-6 23H2Z"/></svg>ROVANT</div>
+        <div class="match-stats-bar">
+          <div class="stat-pill"><span>اللاعبون</span><strong id="hud-alive">36</strong></div>
+          <div class="stat-pill"><span>القتلات</span><strong id="hud-kills">0</strong></div>
+          <time id="hud-timer" title="وقت الجولة">00:00</time>
+        </div>
       </div>
-
-      <div class="match-stats-bar">
-        <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">36</strong></div>
-        <div class="stat-pill gold"><span class="label">الإقصاءات</span><strong id="hud-kills">0</strong></div>
-        <div class="stat-pill"><span class="label">الوقت</span><strong id="hud-timer">00:00</strong></div>
-        <button id="btn-pause-match" class="hud-mini-btn">⏸️</button>
+      <canvas id="compass" width="980" height="80" role="img" aria-label="بوصلة"></canvas>
+      <button id="open-atlas" class="minimap-wrapper" title="خريطة الجزر (M)" aria-label="خريطة الجزر">
+        <canvas id="minimap-canvas" width="320" height="320"></canvas>
+      </button>
+      <div class="map-tools">
+        <button id="btn-pause-match" title="إيقاف وإعدادات" aria-label="إيقاف وإعدادات"></button>
+        <button id="round-sound" title="الصوت" aria-label="الصوت"></button>
+        <button id="btn-camera" title="تبديل المنظور" aria-label="تبديل المنظور"></button>
       </div>
+      <div class="zone-badge"><svg viewBox="0 0 24 24"><path fill="#ff3543" d="M12 1 24 22H0Z"/><path stroke="#111" stroke-width="2.4" d="M12 8v7m0 2v2"/></svg><span id="zone-timer-badge"></span></div>
     </div>
-
     <div id="zone-warning" class="center-banner hidden">⚠️ المنطقة الآمنة تتقلص! تحرك نحو الدائرة الزرقاء</div>
     <div id="kill-feed" class="kill-feed"></div>
     <div id="damage-direction" class="damage-indicator hidden">▲</div>
@@ -251,12 +227,12 @@
     <div class="hud-status-bottom">
       <div class="bars-container">
         <div class="bar-row">
-          <span class="bar-icon">🛡️</span>
+          <svg viewBox="0 0 24 24"><path fill="#4aa8f3" stroke="white" stroke-width="2" d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><path fill="white" d="M12 5 6 7v4q0 5 6 8Z"/></svg>
           <div class="bar-track"><div id="hud-shield-bar" class="bar-fill shield" style="width: 50%"></div></div>
           <span id="hud-shield-text" class="bar-num">50</span>
         </div>
         <div class="bar-row">
-          <span class="bar-icon">❤️</span>
+          <svg viewBox="0 0 24 24"><path stroke="#ff303b" stroke-width="1.6" fill="white" d="M9 1h6v8h8v6h-8v8H9v-8H1V9h8Z"/></svg>
           <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp" style="width: 100%"></div></div>
           <span id="hud-hp-text" class="bar-num">100</span>
         </div>
@@ -264,19 +240,20 @@
 
       <div class="weapons-dock">
         <button id="slot-weapon-1" class="weapon-slot active">
-          <span class="slot-num">1</span>
+          <span class="gun-art"></span>
           <strong id="slot-1-name">مسدس</strong>
           <small id="slot-1-ammo">12 / 60</small>
         </button>
         <button id="slot-weapon-2" class="weapon-slot">
-          <span class="slot-num">2</span>
+          <span class="gun-art"></span>
           <strong id="slot-2-name">فارغ</strong>
           <small id="slot-2-ammo">--</small>
         </button>
+        <button id="btn-grenade" class="consumable-btn" title="رمي قنبلة (T)" aria-label="رمي قنبلة"><span id="grenade-count">2</span></button>
         <button id="btn-medkit" class="consumable-btn" title="استخدام حقيبة إسعاف">
-          💊 <span id="hud-medkits">1</span>
+          <span id="hud-medkits">1</span>
         </button>
-        <button id="btn-bag" class="consumable-btn" title="الحقيبة">🎒</button>
+        <button id="btn-bag" class="consumable-btn" title="الحقيبة"><span id="bag-level">0</span></button>
       </div>
     </div>
 
@@ -297,7 +274,7 @@
 
       <div class="action-buttons">
         <button id="btn-fire" class="touch-btn fire-btn">🔥</button>
-        <button id="btn-camera" class="touch-btn sub-btn pos-camera">📷</button>
+        <button id="btn-prone" class="touch-btn sub-btn pos-prone"></button>
         <button id="btn-aim" class="touch-btn sub-btn pos-aim">🎯</button>
         <button id="btn-jump" class="touch-btn sub-btn pos-jump">⬆️</button>
         <button id="btn-crouch" class="touch-btn sub-btn pos-crouch">🧎</button>
@@ -313,6 +290,19 @@
       </div>
     </div>
   </div>
+
+  <dialog id="atlas" aria-label="خريطة الجزر">
+    <canvas id="atlas-canvas" width="1440" height="1440"></canvas>
+    <form method="dialog">
+      <small>ROVANT &nbsp; / &nbsp; 8 × 8 KM</small>
+      <h2>خريطة الجزر</h2>
+      <p>كل مربّع يساوي كيلومترًا واحدًا في كل اتجاه.</p>
+      <p><span>●</span> موقعك &nbsp; <b>●</b> وجهتك</p>
+      <output id="atlas-distance"></output>
+      <button type="button" id="clear-pin">مسح العلامة</button>
+      <button id="atlas-close">متابعة اللعب</button>
+    </form>
+  </dialog>
 
   <div id="pause-menu" class="modal hidden">
     <div class="modal-card center-card">
@@ -332,8 +322,8 @@
   </section>
   <div id="end-screen" class="screen hidden">
     <div class="end-card">
-      <div id="end-crown" class="end-crown">👑</div>
-      <h1 id="end-title" class="end-title">أنت المنتصر! 👑</h1>
+      <div id="end-crown" class="end-crown">✦</div>
+      <h1 id="end-title" class="end-title">أنت المنتصر! ✦</h1>
       <p id="end-subtitle" class="end-subtitle">أنت آخر الناجين!</p>
       <div class="end-stats">
         <div class="end-stat-box">

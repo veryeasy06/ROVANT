@@ -1,3 +1,4 @@
+import {HALF_SIZE} from './atlas.js';
 
 import * as THREE from 'three';
 
@@ -5,10 +6,11 @@ export class SafeZone {
   constructor(scene) {
     this.scene = scene;
 
-    this.islandRadius = 4150;
+    // Circumscribe the square, allowing for the polygonal wall at the corners.
+    this.islandRadius = Math.ceil(Math.SQRT2*HALF_SIZE/Math.cos(Math.PI/128));
 
     this.stages = [
-      { radius: 4150, wait: 90, shrink: 90, damage: 1 },
+      { radius: this.islandRadius, wait: 90, shrink: 90, damage: 1 },
       { radius: 3100, wait: 75, shrink: 75, damage: 2 },
       { radius: 2150, wait: 60, shrink: 60, damage: 3 },
       { radius: 1300, wait: 45, shrink: 45, damage: 5 },
@@ -38,7 +40,7 @@ export class SafeZone {
 
     this.damagePerSec = this.stages[0].damage;
 
-    this.wallHeight = 420;
+    this.wallHeight = 560;
     this.wallBottom = -20;
 
     // جدار الزون

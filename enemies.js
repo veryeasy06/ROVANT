@@ -1,6 +1,8 @@
+import {botDetail} from "./avatar.js";
+import {clearEquipment} from './performance.js';
 
 import * as THREE from 'three';
-import { CHARACTERS, buildCharacterRig } from './player.js';
+import { CHARACTERS, buildCharacterRig, poseCharacter } from './player.js';
 import { WEAPON_CATALOG, createWeaponMesh } from './weapons.js';
 
 const BOT_NAMES = [
@@ -102,7 +104,7 @@ export class EnemyManager {
         const crate=loot.getNearestCrate(bot.position,2);
         if(crate&&crate.item.type==='weapon'){
           bot.weaponId=crate.item.id;bot.ammo=WEAPON_CATALOG[bot.weaponId].magSize;
-          bot.weaponMesh.removeFromParent();bot.weaponMesh=createWeaponMesh(bot.weaponId);
+          clearEquipment(bot.rig.weaponMount);bot.weaponMesh=createWeaponMesh(bot.weaponId);
           bot.rig.weaponMount.add(bot.weaponMesh);
           crate.opened=true;crate.mesh.removeFromParent();
         }
@@ -122,7 +124,7 @@ export class EnemyManager {
     const weaponKeys=Object.keys(WEAPON_CATALOG);
     for (let i = 0; i < count; i++) {
       const charTemplate = CHARACTERS[(i + 1) % CHARACTERS.length];
-      const rig = buildCharacterRig(charTemplate, false);
+      const rig = buildCharacterRig(charTemplate, true, this.world.quality==='ultra'||this.world.quality==='high');
 
       const weaponId = weaponKeys[i % weaponKeys.length];
       const wMesh = createWeaponMesh(weaponId);
@@ -208,7 +210,7 @@ export class EnemyManager {
       bot.rig.root.rotation.x = Math.PI / 2;
       bot.rig.root.position.y += 0.25;
 
-      setTimeout(() => {
+      bot.removalTimer=setTimeout(() => {
         if (bot.rig.root.parent) {
           this.scene.remove(bot.rig.root);
         }
@@ -374,7 +376,7 @@ export class EnemyManager {
         );
 
         const eyeTo = targetPos.clone().add(
-          new THREE.Vector3(0, 1.3, 0)
+          new THREE.Vector3(0, targetType==="player"?player.eyeHeight*.83:1.3, 0)
         );
 
         const blocked = this.world.checkRayBlocked(
@@ -416,7 +418,7 @@ export class EnemyManager {
             if(spawnTracer)spawnTracer(start,impact);
             const ray=new THREE.Ray(start,impact.clone().sub(start).normalize());
             const low=targetPos.clone();low.y+=.38;
-            const high=targetPos.clone();high.y+=targetType==='player'&&player.isCrouching?1:1.55;
+            const high=targetPos.clone();high.y+=targetType==='player'?player.eyeHeight:1.55;
             if(ray.distanceSqToSegment(low,high)<.36**2&&!this.world.checkRayBlocked(start,impact)){
               const dmg = spec.damage * 0.55;
 
@@ -463,7 +465,8 @@ export class EnemyManager {
             bot.waypoint.copy(crate.position);
 
             if (
-              bot.position.distanceTo(crate.position) < 2.8
+              bot.position.distanceTo(crate.position) < 2.8 &&
+              lootManager.getNearestCrate(bot.position,2.8) === crate
             ) {
               lootManager.collectCrate(
                 crate,
@@ -531,21 +534,16 @@ export class EnemyManager {
         }
         if(bot.stuck>3){bot.home=null;bot.stop=0;bot.stuck=0;bot.aiTimer=0;}
       }else bot.stuck=0;
-      bot.rig.root.visible=bot.position.distanceToSquared(player.position)<550**2;
+      const distance2=bot.position.distanceToSquared(player.position);
+      bot.rig.root.visible=distance2<550**2;
+      if(bot.rig.root.visible&&bot.rig.body)botDetail(bot.rig,distance2);
       bot.rig.root.position.copy(bot.position);
       bot.rig.root.rotation.y = bot.yaw;
 
       bot.animTime += dt * (bot.home?6:8);
 
-      const swing = moveDir.lengthSq() > 0.01
-        ? Math.sin(bot.animTime) * 0.45
-        : 0;
-
-      bot.rig.leftLeg.rotation.x = swing;
-      bot.rig.rightLeg.rotation.x = -swing;
-      bot.rig.leftArm.rotation.x=-swing*.65;
-      bot.rig.torso.rotation.y=swing*.22;
-      bot.rig.headGroup.position.y=1.78+Math.abs(swing)*.055;
+      bot.stride=THREE.MathUtils.damp(bot.stride||0,moveDir.lengthSq()>.01?1:0,12,dt);
+      if(bot.rig.root.visible)poseCharacter(bot.rig,bot.animTime,bot.stride,false,0,false);
     }
   }
 }
