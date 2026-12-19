@@ -992,8 +992,8 @@ class ROVANTGame {
     endScreen.classList.remove('hidden');
 
     if (won) {
-      document.getElementById('end-crown').textContent = '👑';
-      document.getElementById('end-title').textContent = 'أنت المنتصر! 👑';
+      document.getElementById('end-crown').textContent = '✦';
+      document.getElementById('end-title').textContent = 'أنت المنتصر! ✦';
       document.getElementById('end-subtitle').textContent = 'أنت آخر الناجين!';
     } else {
       this.sound.playDefeat();

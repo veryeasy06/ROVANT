@@ -4,16 +4,15 @@ import { WEAPON_CATALOG, createWeaponMesh } from './weapons.js';
 
 export const CHARACTERS = [
   {
-    id: 'moayad',
-    name: 'مؤيد',
-    title: 'الزعيم الملكي',
-    desc: 'البطل الأساسي بزي أسود وذهبي وتاج ملكي.',
-    primaryColor: 0x141419,
+    id: 'scout',
+    name: 'الكشّاف',
+    title: 'فريق روفان',
+    desc: 'زي ميداني أسود وحقيبة زيتونية وسماعات.',
+    primaryColor: 0x202328,
     accentColor: 0xf5b942,
-    secondaryColor: 0xd92638,
+    secondaryColor: 0x282b2e,
     speedBonus: 1.0,
     armorBonus: 15,
-    hasCrown: true
   },
   {
     id: 'fighter',
@@ -25,7 +24,6 @@ export const CHARACTERS = [
     secondaryColor: 0x1f2937,
     speedBonus: 0.96,
     armorBonus: 30,
-    hasCrown: false
   },
   {
     id: 'hunter',
@@ -37,7 +35,6 @@ export const CHARACTERS = [
     secondaryColor: 0xd97706,
     speedBonus: 1.12,
     armorBonus: 0,
-    hasCrown: false
   },
   {
     id: 'shadow',
@@ -49,7 +46,6 @@ export const CHARACTERS = [
     secondaryColor: 0x27272a,
     speedBonus: 1.06,
     armorBonus: 10,
-    hasCrown: false
   }
 ];
 
@@ -122,7 +118,12 @@ export function buildCharacterRig(config, castShadow = true) {
   });
   const pack=bone(torso,'pack',0,.02,.13);
   section(pack,(oval,box)=>{
-    oval(0x44482f,0,0,.07,.202,.254,.127);
+    oval(0x44482f,0,0,.07,.19,.252,.12);
+    for(const side of [-1,1]){
+      oval(0x4e5137,side*.15,.047,-.11,.037,.206,.162,-.26,0,side*.12);
+      box(0x686647,side*.129,-.028,.17,.05,.28,.056);
+      for(let i=0;i<4;i++)box(0x353823,side*.129,-.124+i*.064,.201,.057,.013,.011);
+    }
     oval(0x696941,0,.036,.127,.176,.185,.078);
     for(const side of [-1,1]){
       oval(webbing,side*.164,-.065,.108,.054,.114,.068);
@@ -135,30 +136,36 @@ export function buildCharacterRig(config, castShadow = true) {
       box(black,side*.088,.005,.222,.022,.318,.026);
       box(0xae9672,side*.088,.087,.236,.032,.025,.012);
     }
-    // Gold R on the back panel.
-    box(gold,-.041,.018,.22,.019,.112,.012);
-    box(gold,0,.067,.22,.098,.018,.012);
-    box(gold,.038,.038,.22,.018,.056,.012);
-    box(gold,0,.014,.22,.09,.017,.012);
-    box(gold,.024,-.014,.22,.018,.077,.012,0,0,.7);
+    for(let i=0;i<3;i++)box(0x585738,0,-.167+i*.036,.239,.232,.021,.009);
+    // Embroidered insignia on the upper fastening patch.
+    box(0x373d29,0,.028,.221,.106,.105,.007);
+    box(gold,-.041,.018,.229,.019,.112,.012);
+    box(gold,0,.067,.229,.098,.018,.012);
+    box(gold,.038,.038,.229,.018,.056,.012);
+    box(gold,0,.014,.229,.09,.017,.012);
+    box(gold,.024,-.014,.229,.018,.077,.012,0,0,.7);
   });
   const head=bone(torso,'headGroup',0,.404,-.021);
   section(head,(oval,box,profile)=>{
-    oval(0xad785d,0,0,0,.112,.147,.122);
-    oval(black,0,-.058,-.054,.11,.093,.1);
-    oval(0x323739,0,.04,.022,.122,.122,.129);
-    oval(0x1e323e,0,.018,-.101,.125,.049,.054);
+    // Neck, jaw, hairline and curved baseball cap with an inset rear strap.
+    oval(0xb37750,0,-.136,.009,.075,.083,.079);
+    profile(0xc98964,1.15,[-.131,.046],[-.102,.084],[-.052,.102],[.041,.111],[.099,.078]);
+    oval(0x33251f,0,.006,.045,.106,.099,.09);
+    oval(0xaf7154,0,-.021,-.12,.018,.026,.024);
+    oval(0x1b2026,0,.083,.002,.123,.092,.145);
+    oval(0x191d20,0,.052,-.138,.122,.011,.095,.09);
+    oval(black,0,.169,.002,.016,.008,.016);
+    box(0x252929,0,.041,.133,.115,.019,.011);
+    box(0x77756d,.033,.04,.142,.021,.015,.006);
     for(const s of [-1,1]){
-      oval(black,s*.118,0,.013,.037,.073,.054);
-      oval(0x393c40,s*.14,0,.013,.021,.053,.042);
-      box(black,s*.123,.068,.008,.019,.096,.038,0,0,s*.18);
-      box(gold,s*.055,.038,-.147,.059,.009,.006,0,0,-s*.09);
-    }
-    if(config.hasCrown){
-      profile(gold,.99,[.056,.113],[.066,.13],[.085,.13],[.09,.108]);
-      for(let i=0;i<7;i++){
-        const a=i*2*Math.PI/7;
-        box(gold,.118*Math.sin(a),.099,.118*Math.cos(a),.048,.048,.012,0,0,Math.PI/4);
+      oval(0x2f221d,s*.047,.002,-.11,.012,.006,.005);
+      oval(0x452e22,s*.047,.02,-.11,.027,.006,.005,0,-s*.25,-s*.09);
+      oval(black,s*.117,-.012,.01,.031,.072,.058);
+      oval(0x32363a,s*.139,-.01,.01,.024,.055,.047);
+      oval(0x171b21,s*.151,-.01,.01,.016,.044,.034);
+      for(let i=0;i<9;i++){
+        const a=(i+.5)*Math.PI/18;
+        box(black,s*.136*Math.cos(a),.018+.17*Math.sin(a),0,.016,.034,.032,0,0,s*a);
       }
     }
   });
@@ -188,12 +195,13 @@ export function buildCharacterRig(config, castShadow = true) {
     });
     const arm=bone(torso,side+'Arm',sign*.228,.164,0);
     section(arm,(oval,box)=>{
-      oval(cloth,sign*.016,-.118,.007,.084,.206,.092,-.09);
-      oval(webbing,sign*.033,-.038,0,.077,.095,.1);
-      box(trim,sign*.103,-.052,0,.017,.062,.086);
-      oval(black,sign*.029,-.267,.024,.073,.083,.08);
-      oval(cloth,sign*.013,-.261,-.113,.066,.071,.182,0,sign*.14);
-      oval(boot,-sign*.02,-.257,-.258,.058,.067,.091);
+      oval(cloth,sign*.016,-.084,.007,.081,.145,.091,-.09);
+      oval(cloth,sign*.028,-.154,0,.082,.052,.093);
+      oval(0xb97a53,sign*.028,-.229,.013,.067,.103,.068);
+      oval(0xcc8a61,sign*.013,-.27,-.109,.058,.06,.153,0,sign*.14);
+      oval(black,-sign*.007,-.27,-.211,.059,.062,.043);
+      oval(boot,-sign*.02,-.257,-.258,.052,.061,.076);
+      for(let i=0;i<4;i++)oval(0x453b31,-sign*.047,-.292+.023*i,-.301,.029,.013,.031);
     });
     if(sign>0)bone(arm,'weaponMount',-.03,-.183,-.336);
   }
@@ -697,6 +705,7 @@ export class PlayerController {
     this.velocity.x = moveDir.x * speed;
     this.velocity.z = moveDir.z * speed;
 
+    const startX=this.position.x,startZ=this.position.z;
     const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(this.velocity.x,this.velocity.z)*dt/.10,dt/.01)));
     const body=this.isProne?.62:this.isCrouching?1.25:1.8, radius=.34;
     for(let i=0;i<steps;i++){
@@ -729,13 +738,26 @@ export class PlayerController {
     this.rig.root.position.copy(this.position);
     this.rig.root.rotation.y = this.yaw;
 
-    this.animTime += dt * (
-      isMoving ? (this.isSprinting ? 14 : 9) : 2.5
-    );
-
-    this.stride=THREE.MathUtils.damp(this.stride||0,isMoving?1:0,12,dt);
-    this.crouch=THREE.MathUtils.damp(this.crouch||0,this.isCrouching?1:0,16,dt);
-    poseCharacter(this.rig,this.animTime,this.stride,this.isSprinting,this.crouch,this.isAiming);
+    const walked=Math.hypot(this.position.x-startX,this.position.z-startZ);
+    const sprint=this.isSprinting&&!this.isAiming;
+    this.animTime+=walked>.0001?walked*(sprint?1.56:2.05):dt*2.5;
+    const damp=THREE.MathUtils.damp;
+    this.stride=damp(this.stride||0,this.isGrounded?Math.min(1,walked/Math.max(.0001,speed*dt)):0,12,dt);
+    this.crouch=damp(this.crouch||0,this.isCrouching?1:0,16,dt);
+    this.air=damp(this.air||0,this.isGrounded?0:1,14,dt);
+    if(this.isGrounded&&this.air>.5)this.landing=.11;
+    this.landing=damp(this.landing||0,0,10,dt);
+    const turn=Math.sin(this.yaw-(this.previousYaw??this.yaw));
+    this.previousYaw=this.yaw;
+    this.lean=damp(this.lean||0,THREE.MathUtils.clamp(turn,-.12,.12)-moveInput.x*.063,9,dt);
+    poseCharacter(this.rig,this.animTime,this.stride,sprint,this.crouch,this.isAiming);
+    this.rig.torso.rotation.z=this.lean;
+    this.rig.torso.position.y-=this.landing;
+    this.rig.leftLeg.rotation.x+=this.air*.48;
+    this.rig.rightShin.rotation.x-=this.air*.66;
+    const strafe=Math.sin(this.animTime)*this.stride*moveInput.x*.26;
+    this.rig.leftLeg.rotation.z=strafe;
+    this.rig.rightLeg.rotation.z=-strafe;
     this.prone=THREE.MathUtils.damp(this.prone||0,this.isProne?1:0,16,dt);
     const lean=this.prone*Math.PI/2,rig=this.rig;
     rig.root.rotation.order='YXZ';
