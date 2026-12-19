@@ -43,6 +43,7 @@ From the same shell with URL and PYTHONDONTWRITEBYTECODE set as above
 node tests/vehicles.mjs
 node tests/world.mjs
 node tests/offline-assets.mjs
+python tests/visual/arrival.py
 RES=980x550 Q=low python tests/visual/wardrobe.py ../results/closet
 RES=1024x576 Q=medium BOTH=1 python tests/visual/motorpool.py ../results/field
 python tests/offline.py "$URL"

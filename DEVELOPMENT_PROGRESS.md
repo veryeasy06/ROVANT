@@ -173,3 +173,8 @@
 استُخدمت صور المستخدم الخمس مرجعاً فقط. Nomad باغي وRoyal شاحنة ست عجلات وRanger دفع رباعي وAtlas فان وDune بيك أب. بقي Falcon وVolt. اختبارات vehicles وworld وtraversal وroads وzone وarmory وgameplay ناجحة. التقط motorpool عشر لقطات من المواقف الفعلية بعد ثلاث جولات مراجعة في Chromium وSwiftShader. تم التحقق من الجلوس والنزول وعدم ظهور أخطاء WebGL. الأداء على هاتف فعلي غير مقاس. اللمسات تقريبية ووضع اليدين يحسب عند الجلوس. التالي إنهاء فحص الأوفلاين ودورات العودة للّوبي.
 
 الملفات: ASSETS_LICENSES.md coachwork.js expedition.js main.js offline.js vehicles.js tests/vehicles.mjs tests/visual/RUN_V43.md tests/visual/motorpool.py
+
+## V43.16 | Verify offline play and five lobby returns, guard against partial poster display
+الفرع feature/v43-lobby-wardrobe. اختُبرت نسخة اللعبة f524eb1 على Chromium 156 باستخدام SwiftShader. اجتاز اختبار تأخير الصورة وحجبها وبدء المباراة أوفلاين على الكمبيوتر ومحاكاة اللمس مع الإعدادات والخريطة والمحرّر. خمس دورات مباراة ولوبي على LOW بنافذة 512×288 دون أخطاء WebGL أو فقدان للسياق. عند كل عودة 7 هندسات و2 خامات و169 مستمعاً. ذاكرة اللوبي بعد جمع المهملات 7.46 ثم 7.64 ثم 7.74 ثم 7.98 ثم 8.10 MiB. يلزم اختبار أطول على جهاز حقيقي لتقييم النمو والأداء. تعليمات الإعادة في tests/visual/RUN_V43.md. لا دمج أو نشر.
+
+الملفات: tests/visual/arrival.py tests/visual/RUN_V43.md
