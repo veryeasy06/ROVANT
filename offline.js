@@ -2,7 +2,7 @@
 const prefix='rovant-41:'+self.registration.scope+':';
 const cacheName=prefix+'42a';
 const files=['./','textures/day.webp','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
-  ...'surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
+  ...'lighting surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files))));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

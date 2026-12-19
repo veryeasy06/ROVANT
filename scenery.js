@@ -13,8 +13,8 @@ export function daylight(){
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       float elevation = max(0.,vMapUv.y-.5);
       vec3 cloud = texture2D(map,vec2(vMapUv.x,.5+elevation)).rgb;
-      float cover = smoothstep(.24,.94,cloud.r) * smoothstep(.003,.049,elevation);
-      vec3 sky = mix(vec3(.47,.71,.94),vec3(.021,.165,.58),1.-exp(-10.*elevation));
+      float cover = smoothstep(.155,.84,cloud.r) * smoothstep(.003,.049,elevation);
+      vec3 sky = mix(vec3(.47,.76,1.),vec3(.012,.205,.75),1.-exp(-16.*elevation));
       diffuseColor.rgb = mix(sky,mix(vec3(.52,.66,.83),vec3(1.,.99,.97),cloud.g),cover*.90);
     `);
   };

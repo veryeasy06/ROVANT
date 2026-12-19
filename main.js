@@ -1,3 +1,4 @@
+import {contactPatch} from './lighting.js';
 import {prepareSurfaces} from './surfaces.js';
 import {setupPreferences} from './preferences.js';
 
@@ -26,6 +27,7 @@ class ROVANTGame {
     const mobile=matchMedia('(pointer:coarse)').matches;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,mobile?1:1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace=THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -324,6 +326,9 @@ class ROVANTGame {
     for (const child of this.scene.children) {
       if (child !== this.camera) child.traverse(collect);
     }
+    if(this.scene.environment)resources.add(this.scene.environment);
+    this.scene.environment=null;
+    this.contact=null;
     for (const resource of resources) resource.dispose();
     this.world = null;
     this.lobbyRig = null;
@@ -359,6 +364,8 @@ class ROVANTGame {
     this.ui.pin=null;
     this.ui.mapImage=null;this.ui.mapWorld=null;
     this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
+    this.scene.fog=null;
+    this.renderer.toneMapping=THREE.NoToneMapping;
     this.scene.background=new THREE.Color(0x172438);
     this.scene.add(new THREE.HemisphereLight(0xffe8c7,0x8191aa,2));
     const key=new THREE.DirectionalLight(0xffd796,3);
@@ -449,6 +456,8 @@ class ROVANTGame {
     this.ui.mapWorld=null;
     this.fleet=[];
     this.vehicle=this.lootManager=this.enemyManager=this.safeZone=this.player=null;
+    this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure=1.06;
     this.world = new IslandWorld(this.scene, this.quality, true);
     yield* this.world.buildStages();
     yield [90,'تجهيز اللاعبين والمركبات'];
@@ -471,6 +480,7 @@ class ROVANTGame {
     );
 
     this.player.rig.root.position.copy(this.player.position);
+    this.contact=contactPatch();this.scene.add(this.contact);
     this.fleet=spawnFleet(this.scene,this.world);
     if(!this.fleet.length)this.fleet.push(new RoyalVehicle(this.scene,this.world,12,16));
     this.vehicle=this.fleet[0];
@@ -1116,6 +1126,8 @@ class ROVANTGame {
         }
       }
 
+      this.contact.visible=this.player.isGrounded&&!this.player.inVehicle&&!this.adminFly;
+      this.contact.position.copy(this.player.position);this.contact.position.y+=.055;
       if(!this.adminFly) this.updateCamera(dt);
       this.world.updateStreaming(this.camera.position);
       if(this.admin) {

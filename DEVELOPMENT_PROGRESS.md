@@ -11,3 +11,8 @@
 تجربة 500×500 م داخل العاصمة من الكاميرا 04 في Chromium. فُحصت الخامة المحلية ومرحلة التحميل وWebGL. شمس مستقلة وغيوم متحركة وخط أفق جوي. التالي ظلال قريبة وإضاءة.
 
 الملفات: scenery.js world.js surfaces.js main.js textures/day.webp ASSETS_LICENSES.md offline.js
+
+## 03 Lighting | stable near-field PCF, contact shadow and daylight exposure
+تم فحص 04 و06 و10 على Medium. ظهرت ظلال السقف والأشجار وتحسن تدرج السماء. رُفع الضوء المرتد قليلاً لتفاصيل الخشب. لم نعتمد CSM أو SSAO بسبب كلفة التمريرات الإضافية، وخصصنا إضاءة البيئة للجودتين الأعلى. التالي الخامات.
+
+الملفات: lighting.js main.js scenery.js world.js offline.js

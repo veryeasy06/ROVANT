@@ -1,3 +1,4 @@
+import {sunRig} from './lighting.js';
 import {daylight,plantShadeTrees} from './scenery.js';
 import {housePlan,buildExterior} from './housing.js';
 import {routes} from './routes.js';
@@ -153,14 +154,14 @@ export class IslandWorld {
   setupLighting() {
     this.scene.background = new THREE.Color(0xb0dcff);
     this.scene.fog = new THREE.Fog(0xb6dbf8,125,2440);
-    this.scene.add(new THREE.HemisphereLight(0xe4f1ff,0xb5a790,1.79));
+    this.scene.add(new THREE.HemisphereLight(0xe1eeff,0xb7a587,['high','ultra'].includes(this.quality)?1.08:1.55));
     this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,40),daylight());
     this.sky.renderOrder=-10;
     this.scene.add(this.sky);
 
-    const sun = new THREE.DirectionalLight(0xffefce, 2.28);
+    const sun = new THREE.DirectionalLight(0xffeed2, 2.72);
     this.sun=sun;
-    this.sunVector=new THREE.Vector3(570,365,310);
+    this.sunVector=new THREE.Vector3(470,550,285);
     sun.position.copy(this.sunVector);
     this.scene.add(sun.target);
     const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
@@ -170,24 +171,10 @@ export class IslandWorld {
     ctx.fillStyle=halo;ctx.fillRect(0,0,128,128);
     this.sunDisk=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(canvas),depthWrite:false,fog:false}));
     this.sunDisk.scale.setScalar(265);this.scene.add(this.sunDisk);
-    sun.castShadow = this.quality !== 'low';
-
-    if (sun.castShadow) {
-      const size = this.quality === 'high' ? 4096 : 2048;
-      sun.shadow.mapSize.set(size, size);
-      sun.shadow.camera.left = -500;
-      sun.shadow.camera.right = 500;
-      sun.shadow.camera.top = 500;
-      sun.shadow.camera.bottom = -500;
-      sun.shadow.camera.near = 1;
-      sun.shadow.camera.far = 1400;
-      sun.shadow.bias = -0.0003;
-      sun.shadow.normalBias = 0.08;
-    }
-
+    sunRig(this);
     this.scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(0x8bbcff, 0.3);
+    const fill = new THREE.DirectionalLight(0x99caff, 0.35);
     fill.position.set(-350, 180, -250);
     this.scene.add(fill);
   }
@@ -947,7 +934,7 @@ export class IslandWorld {
       }
       const g=new THREE.BufferGeometry(); const v=[];
       for(const [px,pz,y] of [[ax,az,y0],[bx,bz,y1]]) for(const side of [-1,1]) v.push(px+dz*8*side,y+.08,pz-dx*8*side);
-      g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex([0,1,2,1,3,2]);g.computeVertexNormals();this.scene.add(new THREE.Mesh(g,mat));
+      g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex([0,1,2,1,3,2]);g.computeVertexNormals();const deck=new THREE.Mesh(g,mat);deck.receiveShadow=deck.castShadow=true;this.scene.add(deck);
       for(let t=0;t<1;t+=80/len){const y=THREE.MathUtils.lerp(y0,y1,t);const m=new THREE.Mesh(new THREE.BoxGeometry(3,y+10,3),mat);m.position.set(ax+dx*len*t,(y-10)/2,az+dz*len*t);this.scene.add(m);}
     }
   }
@@ -1768,7 +1755,7 @@ export class IslandWorld {
       const mesh=new THREE.InstancedMesh(geo,mat,items.length);
       items.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(item.id!==undefined)this.editBuildings[item.id].instances.push({mesh,i});});
       mesh.userData.editIds=items.map(item=>item.id);
-      mesh.castShadow=this.quality==='high';mesh.receiveShadow=true;
+      mesh.castShadow=this.quality!=='low'&&!mat.transparent;mesh.receiveShadow=true;
       mesh.instanceMatrix.needsUpdate=true;this.scene.add(mesh);
     }
   }
@@ -2203,7 +2190,7 @@ export class IslandWorld {
       for(const ids of cells.values()){
         const mesh=new THREE.InstancedMesh(old.geometry,old.material,ids.length);
         ids.forEach((id,i)=>{old.getMatrixAt(id,matrix);mesh.setMatrixAt(i,matrix);if(old.instanceColor){old.getColorAt(id,color);mesh.setColorAt(i,color);}});
-        mesh.userData.streamNature=true;mesh.castShadow=old.castShadow&&this.quality==='high';mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
+        mesh.userData.streamNature=true;mesh.castShadow=old.castShadow;mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
       }
       this.scene.remove(old);old.dispose();
     }
@@ -2262,8 +2249,7 @@ export class IslandWorld {
   updateStreaming(pos,force=false){
     this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
     this.sky.position.set(pos.x,pos.y,pos.z);
-    this.sun.target.position.set(pos.x,pos.y,pos.z);
-    this.sun.position.copy(this.sun.target.position).add(this.sunVector);
+    this.followSun(pos);
     this.sunDisk.position.copy(this.sun.target.position).addScaledVector(this.sunVector,2.7);
     this.waterClock.value=performance.now()/1000;
     this.streamTerrain(pos,force);
