@@ -2000,7 +2000,7 @@ export class IslandWorld {
     const n=this.profile.trees;
     this.plant=nursery(this,n+3600);
     for(const {x,y,z,h} of this.streetTrees){
-      this.plant(x*z%3===0?2:3,x,y,z,h);
+      this.plant(this.terrainNoise(x,z,53)<.33?6:x*z%3===0?2:3,x,y,z,h);
 
     }
     for(let i=0,k=0;i<n*8&&k<n;i++){
@@ -2010,8 +2010,8 @@ export class IslandWorld {
       const slope=Math.hypot(this.landHeight(x+2,z)-this.landHeight(x-2,z),this.landHeight(x,z+2)-this.landHeight(x,z-2))/4;
       if(slope>.75)continue;
       const t=this.random(),sel=this.terrainNoise(x/106,z/106,471);
-      const type=y>65||sel<.34?(t<.55?0:1):t<.04?5:t<.22?4:sel<.63?2:3;
-      this.plant(type,x,y,z,type===4?h*.59:h);
+      const type=y>65||sel<.34?(t<.19?7:t<.55?0:1):t<.04?5:t<.22?4:t<.39?6:sel<.63?2:3;
+      this.plant(type,x,y,z,type===4||type===7?h*.59:h);
       this.natureObstacle(x,y-.4,z,r,h*.85);k++;
     }
   }
@@ -2038,7 +2038,9 @@ export class IslandWorld {
           this.streams.some(s=>this.roadProjection(s,x,z).d<43))continue;
         if(Math.abs(this.renderedHeight(x+3,z)-y)>2.6||Math.abs(this.renderedHeight(x,z-3)-y)>2.6)continue;
         const h=this.randomRange(8,18),w=h*this.randomRange(.76,1.18);
-        this.plant(this.random()>.44?1:0,x,y,z,h,w);
+        const mix=this.random(),species=y>135&&mix<.48?8:mix<.22?7:mix>.53?1:0;
+        const scale=species===7?.53:species===8?.74:1;
+        this.plant(species,x,y,z,h*scale,w*scale);
         planted++;
         this.natureObstacle(x,y-.4,z,w*.035,h*.74);
       }
@@ -2083,14 +2085,14 @@ export class IslandWorld {
     this.nearStone=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.074),
       new THREE.MeshStandardMaterial({color:0x99836b}),308);
     this.nearStone.frustumCulled=false;this.nearStone.count=0;this.nearStone.receiveShadow=true;
-    const bushes=this.natureBatch(new THREE.IcosahedronGeometry(1,1),0xffffff,Math.ceil(n/15));
+
     for(let i=0,k=0;i<n*5&&k<n;i++){
       const p=this.naturePoint(2,105);if(!p)continue;
       const {x,y,z}=p;if(!this.natureClear(x,z,.5))continue;
       const col=new THREE.Color().setHSL(this.randomRange(.18,.29),this.randomRange(.35,.65),this.randomRange(.28,.52));
       const scale=this.randomRange(.65,1.8);
       this.natureInstance(grass,x,y-.05,z,scale,scale,scale,0,this.random()*6.28,0,col);
-      if(k%15===0)this.natureInstance(bushes,x,y+.35,z,scale*.7,scale*.45,scale*.7,0,this.random()*6.28,0,col);
+      if(k%15===0)this.plant(9,x,y,z,scale*.81,scale*(.88+this.random()*.46));
       k++;
     }
   }

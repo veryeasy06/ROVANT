@@ -88,3 +88,8 @@
 اختبرت صور الأرض والغابة والدوار دون أخطاء. خفّضت سمك النصل وصفرة العشب بعد المراجعة. التالي الغابات.
 
 الملفات: ASSETS_LICENSES.md offline.js surfaces.js terrain.js world.js meadow.js textures/rough.webp
+
+## V43.03 | Give forest belts alpine, orchard, fir and thicket silhouettes
+رُسمت الغابة والدوار والأرض في Chromium على MEDIUM مع 215 بيتاً بلا أخطاء. عشرة نماذج بمستويي هندسة. سيُفحص عددها داخل الجولة. التالي الشخصية.
+
+الملفات: vegetation.js world.js tests/visual/gameplay.py

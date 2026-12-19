@@ -32,12 +32,12 @@ function atlas(){
   return map;
 }
 
-const names=['pine','spruce','oak','broadleaf','sapling','dry'];
-const pigments=[0x588149,0x4a784b,0x759544,0x73a64c,0x92af41,0x947f51];
+const names=['pine','spruce','oak','broadleaf','sapling','dry','orchard','fir','krummholz','thicket'];
+const pigments=[0x588149,0x4a784b,0x759544,0x73a64c,0x92af41,0x947f51,0x98aa4c,0x63934e,0x547660,0x80973f];
 const V=THREE.Vector3;
 function model(kind,distant){
   const p=[],uv=[],rgb=[],indices=[],normal=[];
-  const evergreen=kind<2,bare=kind===5;
+  const evergreen=kind<2||kind===7||kind===8,bare=kind===5;
   const colour=new THREE.Color(pigments[kind]);
   const add=(v,n,c,u,t)=>{
     p.push(v.x,v.y,v.z);normal.push(n.x,n.y,n.z);rgb.push(c.r,c.g,c.b);uv.push(u,t);
@@ -66,26 +66,34 @@ function model(kind,distant){
     }
     indices.push(k,k+2,k+3,k,k+3,k+1);
   }
-  const high=evergreen?.99:.76,base=new V(0,-.085,0);
-  limb(base,new V(0,high,0),kind===2?.041:.029,.007,distant?4:9);
+  const orchard=kind===6, scrub=kind===9, alpine=kind===8;
+  const foot=scrub?.08:orchard?.27:kind===7?.16:alpine?.35:evergreen?.29:.43;
+  const high=evergreen?.99:scrub?.54:.76,base=new V(0,-.085,0);
+  const bend=t=>alpine?.22*t*t:orchard?.063*Math.sin(5*t):0;
+  let last=base;
+  for(const f of (alpine||orchard?[.4,.7,1]:[1])){
+    const top=new V(bend(f*high),f*high,0);
+    limb(last,top,(kind===2?.041:.029)*(1-.75*Math.max(0,last.y/high)),.007+.023*(1-f),distant?4:8);
+    last=top;
+  }
   const rows=evergreen?(distant?5:8):(distant?3:4);
   for(let j=0;j<rows;j++){
-    const t=j/(rows-1),y=evergreen?.29+t*.66:.43+t*.32;
+    const t=j/(rows-1),y=foot+t*(high-foot-.02);
     const amount=distant?2:evergreen?6:5;
     for(let i=0;i<amount;i++){
       const a=i*6.283/amount+j*2.399;
-      const length=(evergreen?(kind===1?.182:.24)*(1-t*.92):(.27-.18*t))*(1+.17*Math.cos(i+5*j));
-      const origin=new V(0,y,0);
-      const end=new V(Math.sin(a)*length,y+(evergreen?-.048:.14+.04*Math.sin(i*5+j)),Math.cos(a)*length);
+      const length=(evergreen?(kind===1?.182:kind===7?.315:alpine?.213:.24)*(1-t*.92):(scrub?.39-.21*t:orchard?.39-.24*t:.27-.18*t))*(1+.17*Math.cos(i+5*j));
+      const origin=new V(bend(y),y,0);
+      const end=new V(bend(y)+Math.sin(a)*length,y+(evergreen?-.048:.14+.04*Math.sin(i*5+j)),Math.cos(a)*length);
       if(!distant||bare)limb(origin,end,evergreen?.006:.015,.002,3);
       if(bare){
         if(!distant)for(const side of [-1,1])limb(end,end.clone().add(new V(.054*side,.085,.036*Math.sin(a))),.004,.001,3);
         continue;
       }
       const center=origin.lerp(end,distant?.2:.83);
-      const radius=evergreen?.058+length*.62:kind===2?.211:.178;
+      const radius=evergreen?.058+length*.62:scrub?.32:orchard?.234:kind===2?.211:.178;
       fan(center,a,radius*(distant?1.78:1),radius*.97,distant?0:evergreen?-1.02:.51*Math.sin(a),.63+t*.76);
-      if(!distant&&(i+j)%2===0)fan(center,a+1.57,radius*.94,radius*.74,.42,.83+t*.64);
+      if(!distant&&(!evergreen||(i+j)%2===0))fan(center,a+1.57,radius*.94,radius*.74,.42,.83+t*.64);
     }
   }
   const g=new THREE.BufferGeometry();

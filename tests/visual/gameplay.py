@@ -66,6 +66,6 @@ with sync_playwright() as pw:
     a=result['play']
     assert a['travel']>0 and a['drive']>1 and a['first'] and a['third']
     assert a['moved'] and a['restored'] and a['saved']==1 and a['botCount']==35
-    assert len(a['names'])==6 and 'FPS' in a['metrics'] and a['monitorClosed']
+    assert len(a['names'])>=8 and 'FPS' in a['metrics'] and a['monitorClosed']
     assert result['win'][1]=='ended' and result['savedQuality']=='ultra' and not errors
     browser.close()
