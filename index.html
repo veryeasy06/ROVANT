@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#0a0a0c" />
   <meta name="screen-orientation" content="landscape" />
   <title>ROVANT V43 | SURVIVE • BUILD • CONQUER</title>
-  <link rel="preload" as="image" href="rovant.png">
+  <link rel="preload" as="image" fetchpriority="high" href="textures/arrival.webp">
+  <link rel="preload" href="models/scout.glb" as="fetch" crossorigin>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css" />
 
@@ -78,13 +79,20 @@
   <div id="flash-overlay" class="fx-overlay"></div>
 
   <div id="loading-screen" class="screen active">
-    <div class="crown-emblem">✦</div>
+    <img id="arrival" alt="" width="1672" height="941" fetchpriority="high" decoding="async" src="textures/arrival.webp">
+    <script>
+      // Never expose a partially decoded image, even on the first uncached visit.
+      const poster=document.getElementById('arrival');
+      poster.decode().then(()=>poster.classList.add('ready')).catch(error=>{
+        console.warn('Loading art unavailable. Keeping the wordmark.',error);
+      });
+    </script>
     <h1 class="brand-title">ROVANT</h1>
     <p class="subtitle">جارٍ تجهيز الردهة…</p>
-    <div class="progress-bar"><div id="loading-fill" class="progress-fill"></div></div>
+    <div class="progress-bar"><div id="loading-fill" class="progress-fill indeterminate"></div></div>
   </div>
 
-  <div id="main-menu" class="screen">
+  <div id="main-menu" class="screen hidden">
     <header class="lobby-header">
       <div class="logo-box">
         <span class="crown-icon">✦</span>
@@ -349,7 +357,7 @@
   <script type="module" src="main.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./offline.js').catch(()=>console.warn('Offline cache unavailable'));
+      window.addEventListener('load',()=>navigator.serviceWorker.register('./offline.js').catch(error=>console.warn('Offline cache unavailable',error)));
     }
   </script>
   <section id="layout-editor" class="hidden">

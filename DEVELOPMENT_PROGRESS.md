@@ -153,3 +153,8 @@
 تسليم محلي على feature/v43-environment-upgrade من 8b15d4b. رابط اللعبة الخاص على المنفذ 3000 بالمسار /v43/ وصفحة المقارنة والتنزيل /v43-review/. تم اختبار عرض التقرير عند 1280 و390 بكسل. للتشغيل من الجذر python -m http.server 8080 --bind 127.0.0.1. راجع V43_QA.md وtests/visual/RUN_V43.md. نقطة الاستكمال قياس HIGH على بطاقة فعلية واختبار لمس فعلي وتنعيم إمساك الأسلحة والقدمين. لم يتم نشر أو دمج أو رفع التغييرات.
 
 الملفات: V43_QA.md
+
+## V43.12 | Decode the lighter startup poster atomically and defer world loading
+فرع feature/v43-lobby-wardrobe انطلاقاً من e9fc9a0. تم اختبار تأخير الصورة وحجبها في Chromium، بقي الشعار حتى اكتمال الصورة ودخل اللوبي في الحالتين. اجتاز فحص ملفات الأوفلاين. التالي تخصيص ملابس المجسم.
+
+الملفات: textures/arrival.webp index.html main.js style.css offline.js ASSETS_LICENSES.md

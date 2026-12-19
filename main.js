@@ -186,7 +186,17 @@ class ROVANTGame {
     setupPreferences(this);
     document.getElementById('skip-win').onclick=()=>{if(this.winUntil)this.endMatch(true);};
     this.bindGlobalControls();
-    this.simulateBoot();
+    this.enterLobby();
+    this.renderer.render(this.scene,this.camera);
+    document.getElementById('loading-screen').classList.add('hidden');
+    this.lastTime=performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+    // The fitting room does not need terrain or asphalt. Load them while
+    // the player selects a kit. A failed transfer can be retried at launch.
+    this.surfacesReady=prepareSurfaces().then(()=>true,error=>{
+      console.warn('World textures not ready',error);
+      return false;
+    }).finally(()=>{window.__GAME_BOOTED__=true;});
   }
 
   resetAdmin() {
@@ -281,25 +291,6 @@ class ROVANTGame {
     this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
     this.updateCameraButton();
     this.updatePlayerVisibility();
-  }
-
-  simulateBoot() {
-    const fill = document.getElementById('loading-fill');
-    let p = 0;
-
-    const iv = setInterval(() => {
-      p += 25;
-      if (fill) fill.style.width = `${p}%`;
-
-      if (p >= 100) {
-        clearInterval(iv);
-        document.getElementById('loading-screen').classList.add('hidden');
-        this.enterLobby();
-        window.__GAME_BOOTED__=true;
-        this.lastTime = performance.now();
-        requestAnimationFrame((t) => this.loop(t));
-      }
-    }, 180);
   }
 
   clearFirstPersonRig() {
@@ -440,8 +431,12 @@ class ROVANTGame {
     const loading=document.getElementById('loading-screen');
     const fill=document.getElementById('loading-fill');
     const title=loading.querySelector('.subtitle');
+    title.textContent='جارٍ تجهيز الجزيرة…';
+    fill.classList.add('indeterminate');
     loading.classList.remove('hidden');
     try {
+      if(!await this.surfacesReady)await prepareSurfaces();
+      fill.classList.remove('indeterminate');
       for (const [percent,text] of this.battleStages()) {
         title.textContent=text+'…';
         fill.style.width=percent+'%';
@@ -1196,7 +1191,7 @@ class ROVANTGame {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  try {await Promise.all([prepareSurfaces(),prepareAvatar()]);}
+  try {await prepareAvatar();}
   catch(error){
     document.querySelector('#loading-screen .subtitle').textContent='تعذّر تحميل الخامات. أعد فتح اللعبة وأنت متصل.';
     throw error;

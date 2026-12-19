@@ -36,3 +36,5 @@ Source checksums (SHA-256) for future art passes
 | caucasian-male-young.target | `70e228ba7164737dae664454394536fc5935fa48d333c1a97d77e2dc6eacc5f5` |
 
 Vehicle bodywork, wheels, portable equipment and weapons in V43 use original in-project geometry, vertex colours and shaders. They introduce no asset downloads or runtime services.
+
+- `textures/arrival.webp` إعادة ترميز محلية لصورة المشروع الأصلية `rovant.png` بدقة 1672×941، بنفس حقوق الأصل وبدون مصدر خارجي.
