@@ -1,3 +1,4 @@
+import {fold} from './relief.js';
 import {profiles} from './profiles.js';
 import {waterSurface,shoreline} from './water.js';
 import {nursery} from './vegetation.js';
@@ -324,25 +325,7 @@ export class IslandWorld {
       if(Math.abs(x-r.ax)>r.len+100||Math.abs(z-r.az)>r.len+100)continue;
       mask=Math.min(mask,this.smooth(52,100,this.roadProjection(r,x,z).d));
     }
-    const noise=(a,b,k)=>this.terrainNoise(a,b,k)-.5;
-    const warp=73*noise(x/204,z/204,211);
-    const u=x+warp,v=z+54*noise(x/168,z/168,88);
-    // Several overlapping spurs north of the capital and above the western farms.
-    const ridge=(a,b,seed)=>1-2*Math.abs(noise(a,b,seed));
-    const ridges=ridge(u/174,v/102,211)*.51+ridge(u/79,v/61,194)*.31+ridge(u/35,v/38,61)*.18;
-    const upland=this.smooth(32,156,h);
-    const crags=Math.max(0,1-Math.hypot((u+295)/220,(v+1120)/245),
-      1-Math.hypot((u-417)/213,(v+1115)/228),1-Math.hypot((u+480)/195,(v+1490)/217),
-      1-Math.hypot((u-90)/185,(v+995)/188),1-Math.hypot((u+1770)/173,(v+321)/195));
-    const swells=11*noise(u/245,v/150,122)+4*noise(x/71,z/68,95)+1.3*noise(x/30,z/29,138);
-    const height=swells+upland*((ridges-.44)*94+noise(u/116,v/110,84)*21)+crags*(68+100*ridges);
-    // Branch ridges along a bent spine, with narrow cuts between strata.
-    // Dampen near authored summits and foundations to keep their elevation.
-    const crest=.56*ridge((u+.44*v)/128,v/217,262)+.29*ridge(u/52,(v-.36*u)/81,341)+.15*ridge(u/27,v/45,329);
-    const valley=1-this.smooth(.03,.29,Math.abs(2*noise((u-.24*v)/180,v/152,417)));
-    const spine=this.smooth(55,170,h)*(1-this.smooth(333,435,h+height));
-    const erosion=spine*(65*(crest-.49)-18*valley+5*Math.sin(.092*h+.024*u));
-    return h+mask*(height+erosion);
+    return h+mask*fold(this,x,z,h);
   }
 
   planRoadNetwork(){

@@ -28,7 +28,7 @@ export function habitat(w,x,z,y){
 const sample=`
 varying vec3 landPoint;
 varying vec3 habitatMask;
-varying float inclination;
+varying float inclination; varying vec3 slopeAxis;
 vec3 layerAt(vec2 index,vec2 uv){
   vec2 tile=1.-abs(mod(uv,2.)-1.);
   return texture2D(map,(index+.018+.964*tile)*vec2(.25,.5)).rgb;
@@ -57,18 +57,26 @@ if(soilWeight>.005){
   vec3 bank=mix(soil*soil*1.24,gravel*gravel,mix(.24,.74,verge));
   turf=mix(turf,bank,soilWeight*.96);
 }
-float cliff=max(1.-smoothstep(.58,.93,inclination+breakUp*.21),smoothstep(68.,164.,altitude+breakUp*64.));
+float cliff=max(1.-smoothstep(.57,.95,inclination+breakUp*.22),smoothstep(115.,293.,altitude+breakUp*121.));
+cliff*=.84+.16*smoothstep(162.,323.,altitude);
 vec2 rockUV=vec2(landPoint.x-landPoint.z*.47,altitude+.44*landPoint.z);
 if(cliff>.005){
   vec3 face=layerAt(vec2(0.,0.),rockUV*.051+rotateUV*.007);
   vec3 scree=layerAt(vec2(0.,0.),vec2(site.y+.24*site.x,altitude-.14*site.x)*.009);
+  vec3 axis=pow(slopeAxis,vec3(3.));
+  axis/=max(.001,axis.x+axis.y+axis.z);
+  vec2 bedding=vec2(site.x*.033,altitude*.045+site.x*.01+breakUp*.6);
+  float strata=layerAt(vec2(0.,0.),bedding).g*axis.z+
+    layerAt(vec2(0.,0.),vec2(site.y*.027,altitude*.033-site.y*.011)).g*axis.x+
+    layerAt(vec2(0.,0.),rotateUV*.034).g*axis.y;
   float band=sin(altitude*.047+site.x*.034+breakUp*8.+scree.g*6.);
-  float mineral=(.56*face.g+.44*scree.g);
-  vec3 stone=mix(vec3(.185,.146,.112),vec3(.164,.18,.21),smoothstep(48.,240.,altitude));
-  stone*=clamp(pow(mineral*2.19,2.35)*(.98+band*.11),.28,2.2);
+  float mineral=(.26*face.g+.32*scree.g+.42*strata);
+  vec3 stone=mix(vec3(.185,.146,.112),vec3(.135,.153,.18),smoothstep(48.,240.,altitude));
+  stone*=clamp(pow(mineral*2.15,3.1)*(.94+band*.046),.23,2.);
+  stone+=vec3(.055,.035,.009)*smoothstep(.43,.65,scree.r);
   turf=mix(turf,stone,cliff);
   if(altitude>193.){
-    float snow=smoothstep(245.,370.,altitude+68.*breakUp+56.*(scree.r-.5))*smoothstep(.48,.87,inclination);
+    float snow=smoothstep(323.,447.,altitude+68.*breakUp+131.*(strata-.5))*smoothstep(.59,.92,inclination);
     turf=mix(turf,vec3(.86,.94,1.)*layerAt(vec2(2.,0.),rotateUV*.075),snow);
   }
 }
@@ -83,9 +91,9 @@ export function terrainMaterial(quality){
     mat.normalScale.setScalar(.38);
   }
   mat.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec3 habitat; varying vec3 landPoint; varying vec3 habitatMask; varying float inclination;\n'+
+    shader.vertexShader='attribute vec3 habitat; varying vec3 landPoint; varying vec3 habitatMask; varying float inclination; varying vec3 slopeAxis;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      landPoint=position; habitatMask=habitat; inclination=normal.y;`);
+      landPoint=position; habitatMask=habitat; inclination=normal.y; slopeAxis=abs(normal);`);
     shader.fragmentShader=shader.fragmentShader.replace('void main() {',sample+'\nvoid main() {')
       .replace('#include <map_fragment>',blend)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
