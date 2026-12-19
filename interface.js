@@ -352,7 +352,8 @@ export class UIController {
         const heights=new Float32Array(n*n);
         for(let i=0;i<n*n;i++){
           const x=(i%n+.5)*8000/n-4000,z=(Math.floor(i/n)+.5)*8000/n-4000;
-          const h=heights[i]=this.mapWorld.baseLandHeight(x,z);
+          const base=this.mapWorld.baseLandHeight(x,z);
+          const h=heights[i]=base>32?this.mapWorld.sculpt(x,z,base):base;
           if(h<0)continue;
           const slope=h-.5*(heights[i-1]+heights[i-n]);
           const snow=100*Math.min(1,Math.max(0,(h-95)/110));

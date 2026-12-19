@@ -463,7 +463,8 @@ export class EnemyManager {
             bot.waypoint.copy(crate.position);
 
             if (
-              bot.position.distanceTo(crate.position) < 2.8
+              bot.position.distanceTo(crate.position) < 2.8 &&
+              lootManager.getNearestCrate(bot.position,2.8) === crate
             ) {
               lootManager.collectCrate(
                 crate,

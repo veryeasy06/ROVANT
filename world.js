@@ -1,3 +1,4 @@
+import {housePlan,buildExterior} from './housing.js';
 import {routes} from './routes.js';
 
 import {sites, crossings, villages, riverSegments} from './atlas.js';
@@ -58,6 +59,7 @@ export class IslandWorld {
     this.buildZones();
     this.roadsideDetails();
     this.lineBoulevards();
+    this.prepareRelief();
     yield [50, 'تجهيز البيوت والمداخل'];
     this.batchBuildingParts();
     this.buildSpatialIndex();
@@ -66,6 +68,7 @@ export class IslandWorld {
     this.buildNaturalDetails();
     yield [74, 'تجهيز المزارع والأعشاب'];
     this.buildGroundDetails();
+    this.buildGroves();
     // Bound cached heights for distant bots once map placement is complete.
     this.samples = new Map();
     this.sampleLimit = 4096;
@@ -98,6 +101,14 @@ export class IslandWorld {
             if (bx < 0.035 || by < 0.075) a = 125;
             else a += Math.sin(row * 7 + Math.floor(u * 4)) * 12;
           }
+          if(kind==='planks'||kind==='roof'){
+            const roof=kind==='roof',rows=roof?10:22;
+            const row=Math.floor(v*rows),grain=Math.sin(u*16+row*2+v*330);
+            const section=(u*(roof?12:3)+row*.5)%1;
+            a=roof?180+40*Math.sin(section*Math.PI)+22*(v*rows%1):
+              206+Math.sin(row*21)*16+grain*8+(rand()-.5)*16;
+            if(section<.025||(v*rows)%1<.08)a*=.65;
+          }
           const i = (y * n + x) * 4;
           image.data[i] = a;
           image.data[i + 1] = a;
@@ -111,7 +122,7 @@ export class IslandWorld {
       tex.anisotropy = this.quality === 'low' ? 2 : 4;
       return tex;
     };
-    return { concrete: make('concrete'), brick: make('brick'), ground: make('ground'), asphalt: make('asphalt') };
+    return { roof:make('roof'),planks:make('planks'),concrete: make('concrete'), brick: make('brick'), ground: make('ground'), asphalt: make('asphalt') };
   }
 
   random() {
@@ -326,8 +337,59 @@ export class IslandWorld {
       const d=Math.max(Math.abs(x-f.x)-f.w/2,Math.abs(z-f.z)-f.d/2);
       if(d<52)h=THREE.MathUtils.lerp(f.y,h,this.smooth(12,52,d));
     }
-    return h;
+    return this.reliefGrid?this.sculpt(x,z,h):h;
   }
+  // Freeze the authored routes and building foundations before sculpting.
+  // Reserve at least a low-quality grid diagonal beyond every footprint.
+  prepareRelief(){
+    this.reliefGrid=new Map();
+    const reserve=(x,z,w,d)=>{
+      const pad=95;
+      this.indexItem(this.reliefGrid,{x,z,w,d},x-w-pad,z-d-pad,x+w+pad,z+d+pad);
+    };
+    for(const b of this.editBuildings)reserve(b.x,b.z,b.location.radius,b.location.radius);
+    for(const f of this.facilities)reserve(f.x,f.z,f.w/2+10,f.d/2+10);
+    for(const c of this.settlements)reserve(c.x,c.z,c.length*.55,c.length*.55);
+    this.samples.clear();
+  }
+
+  sculpt(x,z,h){
+    if(h<3)return h;
+    let mask=this.smooth(3,12,h);
+    for(const f of this.nearby(this.reliefGrid,x,z,x,z,[])){
+      const gap=Math.max(Math.abs(x-f.x)-f.w,Math.abs(z-f.z)-f.d);
+      if(gap<33)return h;
+      mask=Math.min(mask,this.smooth(33,94,gap));
+    }
+    for(const r of this.roadCandidates(x,z)){
+      const gap=this.roadProjection(r,x,z).d;
+      if(gap<40)return h;
+      mask=Math.min(mask,this.smooth(40,82,gap));
+    }
+    for(const [a,b,w,d] of this.lakes){
+      const dist=Math.hypot((x-a)/w,(z-b)/d);
+      if(dist<1.25)return h;
+      mask=Math.min(mask,this.smooth(1.25,1.85,dist));
+    }
+    for(const r of this.streams){
+      if(Math.abs(x-r.ax)>r.len+100||Math.abs(z-r.az)>r.len+100)continue;
+      mask=Math.min(mask,this.smooth(52,100,this.roadProjection(r,x,z).d));
+    }
+    const noise=(a,b,k)=>this.terrainNoise(a,b,k)-.5;
+    const warp=73*noise(x/204,z/204,211);
+    const u=x+warp,v=z+54*noise(x/168,z/168,88);
+    // Several overlapping spurs north of the capital and above the western farms.
+    const ridge=(a,b,seed)=>1-2*Math.abs(noise(a,b,seed));
+    const ridges=ridge(u/174,v/102,211)*.51+ridge(u/79,v/61,194)*.31+ridge(u/35,v/38,61)*.18;
+    const upland=this.smooth(32,156,h);
+    const crags=Math.max(0,1-Math.hypot((u+295)/220,(v+1120)/245),
+      1-Math.hypot((u-417)/213,(v+1115)/228),1-Math.hypot((u+480)/195,(v+1490)/217),
+      1-Math.hypot((u-90)/185,(v+995)/188),1-Math.hypot((u+1770)/173,(v+321)/195));
+    const swells=11*noise(u/245,v/150,122)+4*noise(x/71,z/68,95)+1.3*noise(x/30,z/29,138);
+    const height=swells+upland*((ridges-.44)*94+noise(u/116,v/110,84)*21)+crags*(68+100*ridges);
+    return h+mask*height;
+  }
+
   planRoadNetwork(){
     this.roads=[];this.roadGrid=new Map();this.settlements=[];this.bridgePlans=[];
     const locations=[[0, 0, true], [9900, -3520, true], [-4510, -4950, false], [-6380, -1980, false], [4510, -2640, false], [4070, 1210, false], [-5610, 880, false], [-9020, 4840, false], [-7810, -7920, false], [9900, 5280, false]];
@@ -374,8 +436,8 @@ export class IslandWorld {
     if(r.bridge)this.bridgePlans.push(r);
     const bx=r.ax+r.dx*r.len,bz=r.az+r.dz*r.len;
     const cell=v=>Math.floor(v/64);
-    for(let i=cell(Math.min(r.ax,bx)-45);i<=cell(Math.max(r.ax,bx)+45);i++){
-      for(let j=cell(Math.min(r.az,bz)-45);j<=cell(Math.max(r.az,bz)+45);j++){
+    for(let i=cell(Math.min(r.ax,bx)-84);i<=cell(Math.max(r.ax,bx)+84);i++){
+      for(let j=cell(Math.min(r.az,bz)-84);j<=cell(Math.max(r.az,bz)+84);j++){
         const key=i+','+j;
         if(!this.roadGrid.has(key))this.roadGrid.set(key,[]);
         this.roadGrid.get(key).push(r);
@@ -544,7 +606,8 @@ export class IslandWorld {
         this.scene.add(foam);
       }
     }
-    this.terrainMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground});
+    this.terrainMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground,
+      bumpMap:this.quality==='low'?null:this.textures.ground,bumpScale:.045});
     for(const [x,z,rx,rz,y] of this.lakes){
       const g=new THREE.BufferGeometry(), vertices=[x,y-2,z], indices=[];
       const count=160;
@@ -569,13 +632,20 @@ export class IslandWorld {
     }
     g.computeVertexNormals();
     const grass=new THREE.Color(0x627f43),dry=new THREE.Color(0x929c60);
-    const rock=new THREE.Color(0x77736a),snow=new THREE.Color(0xe0e5e6),sand=new THREE.Color(0xd7c69a);
+    const rock=new THREE.Color(0x807971),snow=new THREE.Color(0xf3f7ff),sand=new THREE.Color(0xe2cd98);
+    const shale=new THREE.Color(0x474a50),pine=new THREE.Color(0x395232);
     const c=new THREE.Color(),rgb=new Uint8Array(p.count*3);
     for(let i=0;i<p.count;i++){
       const h=p.getY(i),up=g.attributes.normal.getY(i);
       c.copy(grass).lerp(dry,this.terrainNoise(p.getX(i)/65,p.getZ(i)/65,71));
-      c.lerp(rock,Math.max(this.smooth(65,190,h),1-this.smooth(.72,.97,up)));
-      c.lerp(snow,this.smooth(205,270,h)*this.smooth(.65,.95,up));
+      const x=p.getX(i),z=p.getZ(i);
+      const patch=this.terrainNoise(x/148,z/120,315);
+      const flank=1-this.smooth(.61,.93,up);
+      const layer=.5+.5*Math.sin(h*.18+x*.034+patch*7);
+      c.lerp(pine,.68*patch);
+      c.lerp(rock,Math.max(this.smooth(84,191,h),flank));
+      c.lerp(shale,(.14+.53*layer)*Math.max(flank,this.smooth(117,223,h)));
+      c.lerp(snow,this.smooth(175,246,h+32*(patch-.5))*this.smooth(.30,.82,up));
       c.lerp(sand,1-this.smooth(2,8,h));
       rgb[i*3]=Math.round(c.r*255);
       rgb[i*3+1]=Math.round(c.g*255);
@@ -636,9 +706,9 @@ export class IslandWorld {
       }
       return {best,rotation};
     };
-    // The road index includes a 45 m buffer. Preserve tie order beyond it.
+    // The road index includes an 84 m buffer. Preserve tie order beyond it.
     const local=closest(this.roadCandidates(x,z));
-    return local.best+reach<45 ? local.rotation : closest(this.roads).rotation;
+    return local.best+reach<84 ? local.rotation : closest(this.roads).rotation;
   }
   roadStyle(r) {
     if(r.style)return r.style;
@@ -1207,13 +1277,19 @@ export class IslandWorld {
   }
 
   placeRandomBuilding(x, z, type = 'rural', forcedRotation = null) {
-    const style='rural';
     const two=this.random()<.38;
+    const layout=this.editBuildings.length;
+    const design=housePlan(layout,x,z,two);
+    const {style,plan,mirror}=design;
     const width=this.randomRange(10,15), depth=this.randomRange(10,15);
     const level=3.5, height=two?7:3.5;
     const palette=x<-1300?[0xd1b494,0xb98c72,0xe5d7bd,0xb39885]:
       z>600?[0xaac2bb,0xc6d1cb,0xe0bc8c,0x78928f]:[0xb6a28a,0xd8c5a5,0xa69a86,0xc7b39c];
-    const color=palette[Math.floor(this.random()*4)];
+    const finish=design.kind==='courtyard'?[0xf0e6ce,0xf4ce99,0xe0bd93,0xd0dfd4]:
+      design.kind==='town'?[0xc2c4bc,0xa66d53,0xb99372,0x7e9da2]:
+      design.kind==='loft'?[0x829398,0x906655,0xad8266,0xb6ac95]:
+      design.kind==='terrace'?[0xeae3cc,0xddd5bb,0xd8e1dc,0xcfbea9]:palette;
+    const color=finish[Math.floor(this.random()*4)];
     const rotation = forcedRotation !== null
       ? forcedRotation
       : this.getRoadFacingRotationForBuilding(x, z, width, depth);
@@ -1276,16 +1352,30 @@ export class IslandWorld {
 
     const materials = this.getBuildingMaterials(style, color);
 
-    // Rural cottage kit: open ground floor, timber trim and furnished rooms.
+    // Architecture and furniture use a stable plot identity across matches.
     const door=2.8, wall=.32,H=height;
     const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:.9});
-    const wood=mat(0x65452e), linen=mat(0xe1d6bc), green=mat(0x647b56), tile=mat([0x9c4935,0x765043,0x635b52,0xa46b45][Math.floor(this.random()*4)]), stone=mat(0x8c887d);
+    const wood=mat([0x65452e,0x50372b,0x79533b][plan%3]),linen=mat(0xe1d6bc),green=mat(0x647b56),stone=mat(0x8c887d);
+    const roofColors=style==='urban'||design.kind==='lodge'?[0x384450,0x4e595a,0x464a50,0x685c50]:[0xa94529,0x874d3c,0x635b52,0xb45f37];
+    const tile=mat(roofColors[Math.floor(this.random()*4)]);
+    tile.map=this.textures.roof;
+    tile.side=THREE.DoubleSide;
+    const parquet=mat([0x96744f,0xb38c68,0x875f49][plan%3]);
+    parquet.map=this.textures.planks;
+    const textile=mat([0x546e66,0x854c3d,0x455e79,0x907442,0x6d7d57,0x7d5849][plan]);
+    if(design.kind==='courtyard')materials.accent.color.setHex(0x346c77);
     const part=(lx,y,lz,w,h,d,m,solid=false)=>{
       const mesh=this.createBuildingPart(group,lx,y,lz,w,h,d,m);
       if(solid){const c=Math.cos(rotation),sn=Math.sin(rotation),wx=x+lx*c+lz*sn,wz=z-lx*sn+lz*c;
         const hx=Math.abs(c)*w/2+Math.abs(sn)*d/2,hz=Math.abs(sn)*w/2+Math.abs(c)*d/2;
         this.colliders.push({minX:wx-hx,maxX:wx+hx,minZ:wz-hz,maxZ:wz+hz,height:h,minY:baseY+y-h/2,maxY:baseY+y+h/2,obb:{x:wx,z:wz,c,sn,hx:w/2,hz:d/2},walkTop:h<=1.1 && w>=.45 && d>=.4});}
       return mesh;
+    };
+    this.shrubGeometry??=new THREE.IcosahedronGeometry(.5,0);
+    const foliage=(x,y,z,w,h,d,m,angle)=>{
+      const bush=part(x,y,z,w,h,d,m);
+      bush.geometry=this.shrubGeometry;
+      bush.rotation.y=angle;
     };
     const frame=new THREE.Group();
     frame.position.z=depth/2;
@@ -1302,9 +1392,9 @@ export class IslandWorld {
     }
     const gate={frame,panels,progress:0,open:false,hits:0};
     const blocker=part(0,1.5,depth/2,door,3,.13,wood,true);
-    group.remove(blocker);blocker.geometry.dispose();
+    group.remove(blocker);
     gate.collider=this.colliders.at(-1);gate.collider.door=true;
-    part(0,-.08,0,width,.16,depth,wood);
+    part(0,-.08,0,width,.16,depth,parquet);
     this.floors.push({x,z,w:width,d:depth,r:rotation,y:baseY});
     // Real window apertures, with a solid glass pane and trim on both faces.
     const facade=(axis,side,span,centers,ww,doorway=false)=>{
@@ -1316,80 +1406,92 @@ export class IslandWorld {
       for(let f=0;f<(two?2:1);f++){
         const lo=f*level,hi=lo+level, holes=centers.map(c=>({a:c-ww/2,b:c+ww/2,l:lo+1.3,h:lo+2.7,window:true}));
         if(doorway&&f===0)holes.push({a:-door/2,b:door/2,l:0,h:3});
+        if(doorway&&f===1&&plan!==1)holes.push({a:-1,b:1,l:lo+.28,h:lo+2.7,window:true});
         holes.sort((a,b)=>a.a-b.a);let cursor=-span/2;
         for(const o of holes){emit(cursor,o.a,lo,hi);emit(o.a,o.b,lo,o.l);emit(o.a,o.b,o.h,hi);cursor=o.b;
           if(!o.window)continue;
-          const c=(o.a+o.b)/2,cy=(o.l+o.h)/2;
+          const c=(o.a+o.b)/2,cy=(o.l+o.h)/2,pw=o.b-o.a,ph=o.h-o.l;
           const pane=materials.glass;
-          if(axis==='x')part(c,cy,side*depth/2,ww,1.4,.08,pane,true);
-          else part(side*width/2,cy,c,.08,1.4,ww,pane,true);
+          if(axis==='x')part(c,cy,side*depth/2,pw,ph,.08,pane,true);
+          else part(side*width/2,cy,c,.08,ph,pw,pane,true);
           for(const face of [-1,1]){
             const fixed=side*(axis==='x'?depth:width)/2+face*.19;
             const trim=(u,y,a,b)=>axis==='x'?part(u,y,fixed,a,b,.12,wood):part(fixed,y,u,.12,b,a,wood);
-            trim(c,cy-.75,ww+.2,.12);trim(c,cy+.75,ww+.2,.12);trim(c-ww/2,cy,.12,1.5);trim(c+ww/2,cy,.12,1.5);trim(c,cy,.07,1.4);
+            for(const sign of [-1,1]){
+              trim(c,cy+sign*(ph/2+.05),pw+.2,.12);
+              trim(c+sign*pw/2,cy,.12,ph+.1);
+            }
+            trim(c,cy,.07,ph);
+            if(ph>2)trim(c,cy+.5,pw,.07);
           }
         }emit(cursor,span/2,lo,hi);
       }
     };
-    facade('x',-1,width,[-width*.29,width*.29],1.65);
-    facade('x',1,width,[-width*.29,width*.29],1.65,true);
+    const windowWidth=design.kind==='terrace'||design.kind==='loft'?2.18:1.65;
+    facade('x',-1,width,[-width*.29,width*.29],windowWidth);
+    facade('x',1,width,[-width*.29,width*.29],windowWidth,true);
     for(const side of [-1,1])facade('z',side,depth,[-depth*.25,depth*.25],1.6);
     part(0,3.05,depth/2+.22,door+.5,.24,.4,wood);
     
-    part(0,H+.12,0,width+.5,.24,depth+.5,wood);
-    const rise=width*this.randomRange(.22,.35), span=Math.hypot(width/2+.55,rise), angle=Math.atan2(rise,width/2+.55);
-    for(const side of [-1,1]){
-      const roof=part(side*(width/4+.275),H+rise/2,0,span,.22,depth+1.4,tile);roof.rotation.z=-side*angle;
-      for(let j=0;j<8;j++){
-        const t=(j+.5)/8,xx=side*(width/2+.55)*t;
-        const rib=part(xx,H+rise*(1-t)+.16,0,.12,.12,depth+1.45,materials.accent);rib.rotation.z=-side*angle;
-      }
-    }
-    const shape=new THREE.Shape();shape.moveTo(-width/2,0);shape.lineTo(width/2,0);shape.lineTo(0,rise);shape.closePath();
-    for(const side of [-1,1]){const gable=new THREE.Mesh(new THREE.ShapeGeometry(shape),materials.body);gable.position.set(0,H,side*depth/2);gable.rotation.y=side===1?0:Math.PI;group.add(gable);}
-    const chimneyTop=H+rise+ .65;
-    part(width*.26,(H+chimneyTop)/2,-depth*.25,.85,chimneyTop-H,.85,stone);
-    part(width*.26,chimneyTop+.11,-depth*.25,1.1,.22,1.1,wood);
-    // Porch, beams and flower boxes.
-    part(0,2.95,depth/2+.78,4.1,.2,1.85,tile);
-    for(const side of [-1,1]){part(side*width*.29,1.1,depth/2+.38,1.8,.35,.55,wood);part(side*width*.29,1.36,depth/2+.38,1.65,.25,.45,green);}
-    // Furniture arranged around a clear central aisle.
-    const layout=this.editBuildings.length;
-    const trim=materials.accent;
-    for(const side of [-1,1]){
-      part(side*(width/2-.12),H/2,depth/2,.28,H,.4,stone);
-      part(side*(width/2+.5),H-.08,0,.18,.19,depth+1.55,trim);
-    }
-    if(two&&layout%3!==1){
-      part(0,3.54,depth/2+.6,4.3,.18,1.2,wood);
-      for(let i=-5;i<=5;i++)part(i*.4,4.07,depth/2+1.17,.055,.96,.06,trim);
-      part(0,4.58,depth/2+1.17,4.2,.1,.12,trim);
-    }
-    if(layout%4===0){
-      const vent=new THREE.Mesh(new THREE.CircleGeometry(.42,16),wood);
-      vent.position.set(0,H+rise*.38,depth/2+.03);group.add(vent);
-      for(const y of [-.18,0,.18])part(0,H+rise*.38+y,depth/2+.055,.65,.055,.05,trim);
-    }
+    const rise=width*this.randomRange(.22,.35);
+    buildExterior({group,part,width,depth,H,two,design,materials,tile,stone,wood,green,rise});
+
+    // Mirror furnishings separately from the stairs, door and editor coordinates.
     const fraction=((layout*137)%251)/251;
-    const bx=-width/2+1.25+fraction*.85,bz=-depth/2+1.6;
+    const furniture=(u,...args)=>part(mirror*u,...args);
+    const bx=-width/2+1.24+fraction*.58,bz=-depth/2+1.64;
+    const roomEnd=Math.max(bx+1.97,-1.38-fraction*.72);
+    const partitionDepth=bz+1.55;
     if(!two){
-      const end=-1.35-fraction*.95;
-      part((-width/2+end)/2,1.48,bz+1.53,width/2+end,2.96,.13,wood,true);
+      const partition=plan<2?wood:materials.trim;
+      furniture((-width/2+roomEnd)/2,1.55,partitionDepth,width/2+roomEnd,3.1,.15,partition,true);
+      if(plan>=2){
+        // Side entry into the bedroom, at least 1.65 m wide.
+        furniture(roomEnd,1.55,-depth/2+.68,.14,3.1,1.36,partition,true);
+        furniture(roomEnd,2.86,-depth/2+2.27,.14,.5,1.82,partition,true);
+      }
+      furniture(width/2-.7,1.1,-depth/2+1.5,1.05,2.2,2.4,wood,true);
+      for(const sign of [-1,1])furniture(width/2-1.27,1.06,-depth/2+1.5+sign*.12,.08,.4,.05,materials.trim);
+      furniture(width/2-.72,.48,depth*.15,1.15,.96,2.5,wood,true);
+      furniture(width/2-.72,1.01,depth*.15,1.25,.12,2.6,stone,true);
     }
-    part(bx,.28,bz,1.8,.56,2.4,wood,true);part(bx,.65,bz,1.7,.2,2.25,linen,true);part(bx,.79,bz-.72,1.5,.18,.55,linen);part(bx,.8,bz+.38,1.72,.12,1.3,green,true);
-    if(!two)part(width/2-.7,1.1,-depth/2+1.5,1.05,2.2,2.4,wood,true);
-    if(!two)part(width/2-.72,.48,depth*.15,1.15,.96,2.5,wood,true);if(!two)part(width/2-.72,1.01,depth*.15,1.25,.12,2.6,stone,true);
-    const tx=-width*(.22+.06*fraction),tz=depth*(.10+.09*fraction);
-    part(tx,.78,tz,1.55,.16,1.15,wood,true);
-    for(const sx of [-1,1])for(const sz of [-1,1])part(tx+sx*.62,.35,tz+sz*.43,.12,.7,.12,wood,true);
-    for(const side of [-1,1]){
-      const cz=tz+side*1.05;
-      part(tx,.45,cz,.65,.15,.65,wood,true);
-      part(tx,.85,cz+side*.26,.65,.75,.12,wood,true);
-      this.colliders[this.colliders.length-1].walkTop=true;
-      for(const a of [-1,1])for(const b of [-1,1])part(tx+a*.25,.1875,cz+b*.25,.09,.375,.09,wood,true);
+    if(!two||plan<2){
+      furniture(bx,.28,bz,1.8,.56,2.4,wood,true);
+      furniture(bx,.65,bz,1.7,.2,2.25,linen,true);
+      furniture(bx,.79,bz-.72,1.5,.18,.55,linen);
+      furniture(bx,.8,bz+.38,1.72,.12,1.3,textile,true);
+    }else{
+      // Study with a wall desk and bookshelves, separate from the landing.
+      furniture(bx,.44,bz,1.9,.88,.8,wood,true);
+      for(let i=0;i<3;i++)furniture(bx,1.22+i*.37,bz-.28,1.9,.08,.32,wood);
+      for(let j=0;j<10;j++)furniture(bx-.77+j*.17,1.39,bz-.27,.13,.28,.25,j%2?textile:linen);
+      furniture(bx,.38,bz+.84,.59,.76,.6,textile,true);
     }
-    part(0,.025,0,2.5,.05,3.2,green);
+    const tx=-width*(.22+.05*fraction),tz=depth*(.05+.04*fraction);
+    if(plan<4){
+      furniture(tx,.78,tz,1.55,.16,1.15,wood,true);
+      for(const sx of [-1,1])for(const sz of [-1,1])furniture(tx+sx*.62,.35,tz+sz*.43,.12,.7,.12,wood,true);
+      for(const side of [-1,1]){
+        const cz=tz+side*1.05;
+        furniture(tx,.45,cz,.65,.15,.65,textile,true);
+        furniture(tx,.85,cz+side*.26,.65,.75,.12,wood,true);
+        this.colliders.at(-1).walkTop=true;
+        for(const a of [-1,1])for(const b of [-1,1])furniture(tx+a*.25,.1875,cz+b*.25,.09,.375,.09,wood,true);
+      }
+      furniture(tx,.875,tz,1.28,.028,.38,textile);
+      furniture(tx+.24,.934,tz,.36,.08,.25,linen);
+    }else{
+      furniture(-width/2+.49,.61,tz,.64,1.22,2.6,wood,true);
+      furniture(-width/2+.5,1.32,tz,.36,.2,1.58,materials.dark);
+      furniture(tx,.26,tz,1.04,.52,1.65,wood,true);
+      furniture(tx,.55,tz,1.17,.09,1.82,stone,true);
+    }
+    const rugV=(fraction-.5)*1.5;
+    part(0,.016,rugV,2.42,.032,3.25,textile);
+    for(const sign of [-1,1]){
+      part(sign*1.08,.035,rugV,.052,.012,3.08,linen);
+      part(0,.035,rugV+sign*1.46,2.25,.012,.055,linen);
+    }
     // Interior details and functional staircase with an open stairwell.
     const surface=(u0,u1,v0,v1,y,rise=0)=>this.upperSurfaces.push({x,z,r:rotation,u0,u1,v0,v1,y:baseY+y,rise});
     const cloth=mat(0x927b62), white=mat(0xe5e1d6), metal=mat(0x484b49);
@@ -1415,38 +1517,61 @@ export class IslandWorld {
       part(side*1.72,.48,front+.78,.14,.96,.14,wood,true);
       part(side*1.72,.92,front+.78,.15,.13,1.5,wood);
       part(side*1.72,.48,front+1.45,.14,.96,.14,wood,true);
-      part(side*width*.29,1.48,front+.43,1.55,.12,.48,green);
-      for(let j=0;j<4;j++)part(side*width*.29+(j-1.5)*.34,1.63,front+.43,.16,.22,.16,mat(j%2?0xc65b42:0xe0b64b));
-    }
-    // Stone plinth, timber shutters and lintels, kept clear of the entrance.
-    for(const side of [-1,1]){
+      if(!['loft','terrace'].includes(design.kind)){
+        for(let j=0;j<5;j++){
+          const u=side*width*.29+(j-2)*.33;
+          foliage(u,1.4,front+.43,.53,.33,.4,green,j*1.7);
+          foliage(u,1.52+.06*(j%2),front+.53,.16,.18,.16,j%2?textile:linen,j);
+        }
+      }
       part(side*(width+door)/4,.23,front+.19,(width-door)/2,.46,.12,stone);
-      for(let f=0;f<(two?2:1);f++)for(const edge of [-1,1]){
-        part(side*width*.29+edge*1.05,f*level+2,front+.25,.42,1.48,.12,wood);
+      // Small beds of low shrubs hug the facade, away from stairs and parking.
+      for(let j=0;j<(plan%3===0?3:5);j++){
+        const u=side*(width/2-.48-j*.56),v=front+.82+.13*Math.sin(j*8);
+        const h=.58+.34*Math.cos(layout+j*2);
+        foliage(u,groundAt(u,v)+h*.34,v,1.08,h,.93,green,j*.76+layout);
       }
     }
     part(0,1.3,-depth/2+.32,1.6,.12,.38,wood);
     for(let j=0;j<5;j++)part((j-2)*.23,1.52,-depth/2+.32,.15,.32,.22,mat([0x73553c,0x526b63,0xa57a43][j%3]));
     const sx=-width/2+1.0, sz=depth/2-1.45;
-    part(sx,.25,sz,1.35,.5,1.95,wood,true);
-    part(sx,.56,sz,1.28,.18,1.82,cloth,true);
-    part(sx-.58,.86,sz,.18,.78,1.95,cloth,true);
-    for(const side of [-1,1])part(sx,.72,sz+side*.88,1.3,.32,.18,cloth,true);
-    part(sx+.15,.72,sz-.42,.35,.16,.45,linen);
-    part(sx+.15,.72,sz+.42,.35,.16,.45,green);
+    furniture(sx,.25,sz,1.35,.5,1.95,wood,true);
+    furniture(sx,.56,sz,1.28,.18,1.82,textile,true);
+    furniture(sx-.58,.86,sz,.18,.78,1.95,cloth,true);
+    for(const side of [-1,1])furniture(sx,.72,sz+side*.88,1.3,.32,.18,cloth,true);
+    furniture(sx+.15,.72,sz-.42,.35,.16,.45,linen);
+    furniture(sx+.15,.72,sz+.42,.35,.16,.45,green);
 
-    part(0,2.15,-depth/2+.22,1.2,.75,.12,materials.trim);
-    if(!two){
-      part(width/2-.72,1.09,depth*.15,.65,.05,.55,metal);
-      for(const off of [-.8,0,.8])part(width/2-1.32,.72,depth*.15+off,.07,.07,.32,metal);
+    // A small framed mountain print above the shelf.
+    const backWall=-depth/2;
+    part(0,2.29,backWall+.23,1.54,.96,.12,wood);
+    part(0,2.29,backWall+.30,1.40,.82,.03,linen);
+    part(0,2.29,backWall+.32,1.26,.68,.02,textile);
+    for(const side of [-1,1]){
+      const art=part(.22*side,2.19,backWall+.35,.40,.40,.02,side>0?green:stone);
+      art.rotation.z=Math.PI/4;
     }
-    if(!two)part(width/2-.72,1.8,depth*.15,.8,.65,1.5,wood,true);
+    part(0,2.02,backWall+.37,1.26,.15,.02,materials.dark);
+    part(0,1.91,backWall+.39,1.54,.12,.03,wood);
+    if(!two){
+      furniture(width/2-.72,1.09,depth*.15,.65,.05,.55,metal);
+      for(const off of [-.8,0,.8])furniture(width/2-1.32,.72,depth*.15+off,.07,.07,.32,metal);
+    }
+    if(!two)furniture(width/2-.72,2.98,depth*.15,.8,.55,1.5,wood,true);
     
-    part(0,level-.22,0,.65,.12,.65,white);
-    for(const side of [-1,1]){part(side*width*.29,2.1,depth/2-.24,.45,1.65,.08,cloth);}
+    const plaster=mat(0xf6eada);
+    plaster.emissive.setHex(0x5e5246);
+    const lamp=mat(0xfff1b8);
+    lamp.emissive.setHex(0xffe6a0);
+    part(0,H-.037,0,width-.3,.05,depth-.3,plaster);
+    for(const y of two?[level-.24,H-.063]:[H-.063]){
+      part(0,y-.04,0,.82,.08,.82,metal);
+      part(0,y-.113,0,.70,.08,.70,lamp);
+    }
+    for(const side of [-1,1]){part(side*(width*.29+windowWidth/2-.08),2.1,depth/2-.24,.45,1.65,.08,cloth);}
     if(two){
       const u0=width/2-2.65,u1=width/2-.25,v0=-depth/2+2.15,v1=v0+5.0;
-      const slab=(a,b,c,d)=>{if(b-a<.05||d-c<.05)return;part((a+b)/2,level-.12,(c+d)/2,b-a,.24,d-c,wood,true);this.colliders[this.colliders.length-1].rayOnly=true;this.colliders[this.colliders.length-1].ceiling=true;surface(a,b,c,d,level);};
+      const slab=(a,b,c,d)=>{if(b-a<.05||d-c<.05)return;part((a+b)/2,level-.12,(c+d)/2,b-a,.24,d-c,parquet,true);this.colliders[this.colliders.length-1].rayOnly=true;this.colliders[this.colliders.length-1].ceiling=true;surface(a,b,c,d,level);};
       slab(-width/2+.16,u0,-depth/2+.16,depth/2-.16);
       slab(u1,width/2-.16,-depth/2+.16,depth/2-.16);
       slab(u0,u1,-depth/2+.16,v0);slab(u0,u1,v1,depth/2-.16);
@@ -1532,7 +1657,7 @@ export class IslandWorld {
 
     const location={x,z,radius:Math.hypot(width,depth)/2+4};
     this.buildingLocations.push(location);
-    const record={gate,id:this.editBuildings.length,x,z,y:baseY,r:rotation,width,depth,group,foundation,location,instances:[],colliders:this.colliders.slice(marks[0]),floors:this.floors.slice(marks[1]),surfaces:this.upperSurfaces.slice(marks[2])};
+    const record={gate,design,two,level,id:this.editBuildings.length,x,z,y:baseY,r:rotation,width,depth,group,foundation,location,instances:[],colliders:this.colliders.slice(marks[0]),floors:this.floors.slice(marks[1]),surfaces:this.upperSurfaces.slice(marks[2])};
     group.userData.editId=record.id;foundation.userData.editId=record.id;
     this.editBuildings.push(record);
 
@@ -1624,16 +1749,17 @@ export class IslandWorld {
       if(!g.isGroup)continue;
       g.updateMatrixWorld(true);
       for(const m of [...g.children]){
-        if(!m.isMesh||m.geometry.type!=='BoxGeometry'||!m.material.isMeshStandardMaterial)continue;
-        const key=[Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
-        if(!batches.has(key))batches.set(key,{mat:m.material,items:[]});
+        if(!m.isMesh||(m.geometry!==unit&&m.geometry!==this.shrubGeometry&&m.geometry.type!=='BoxGeometry')||!m.material.isMeshStandardMaterial)continue;
+        const geo=m.geometry===this.shrubGeometry?m.geometry:unit;
+        const key=[geo.id,Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
+        if(!batches.has(key))batches.set(key,{geo,mat:m.material,items:[]});
         const p=m.geometry.parameters;
-        batches.get(key).items.push({matrix:m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)),id:g.userData.editId});
-        g.remove(m);if(m.geometry!==unit)m.geometry.dispose();
+        batches.get(key).items.push({matrix:m.geometry===geo?m.matrixWorld.clone():m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)),id:g.userData.editId});
+        g.remove(m);if(m.geometry!==geo)m.geometry.dispose();
       }
     }
-    for(const {mat,items} of batches.values()){
-      const mesh=new THREE.InstancedMesh(unit,mat,items.length);
+    for(const {geo,mat,items} of batches.values()){
+      const mesh=new THREE.InstancedMesh(geo,mat,items.length);
       items.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(item.id!==undefined)this.editBuildings[item.id].instances.push({mesh,i});});
       mesh.userData.editIds=items.map(item=>item.id);
       mesh.castShadow=this.quality==='high';mesh.receiveShadow=true;
@@ -1878,7 +2004,7 @@ export class IslandWorld {
   }
 
   buildFoliageInstanced(){
-    const n=this.quality==='low'?1800:this.quality==='high'?6800:4000;
+    const n=this.quality==='low'?2700:this.quality==='high'?9700:5800;
     const trunk=this.natureBatch(new THREE.CylinderGeometry(.55,1,1,9),0x79583e,n,true);
     const branches=this.natureBatch(new THREE.CylinderGeometry(.35,1,1,6),0x79583e,n*3,true);
     const leaves=new THREE.IcosahedronGeometry(1,1),points=leaves.attributes.position;
@@ -1889,7 +2015,15 @@ export class IslandWorld {
     }
     leaves.computeVertexNormals();
     const crown=this.natureBatch(leaves,0xffffff,n*5,true);
-    const pine=this.natureBatch(new THREE.ConeGeometry(1,1,10),0xffffff,n*4,true);
+    const boughs=new THREE.ConeGeometry(1,1,15,2);
+    const pos=boughs.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const a=Math.atan2(pos.getZ(i),pos.getX(i));
+      const spread=1+.16*Math.cos(7*a)+.06*Math.sin(3*a);
+      pos.setXYZ(i,pos.getX(i)*spread,pos.getY(i)+.07*Math.sin(5*a),pos.getZ(i)*spread);
+    }
+    boughs.computeVertexNormals();
+    const pine=this.natureBatch(boughs,0xffffff,n*4,true);
     for(let i=0,k=0;i<n*8&&k<n;i++){
       const p=this.naturePoint(7,145);if(!p)continue;
       const {x,y,z}=p;if(this.terrainNoise(x/185,z/185,8)<.31)continue;const h=this.randomRange(7,16),r=h*.055;
@@ -1912,6 +2046,58 @@ export class IslandWorld {
         this.natureInstance(crown,x,y+h*.94,z,h*.25,h*.23,h*.25,0,this.random()*6.28,0,col);
       }
       this.natureObstacle(x,y-.4,z,r,h*.85);k++;
+    }
+  }
+
+  buildGroves(){
+    // Forest belts around the north passes, western ridge and river valleys.
+    // One vertex-coloured fir geometry keeps a grove to one draw per loaded cell.
+    const belts=[[-355,-510,340,225],[320,-542,290,205],[784,-927,195,320],
+      [-867,-1165,290,435],[-990,-380,320,210],[-1850,-625,223,310],
+      [-1502,52,228,290],[1440,256,340,178],[640,745,250,165],
+      [-540,886,235,214],[-2600,1360,215,240],[2330,1720,235,190]];
+    const xyz=[],rgb=[];
+    const layer=(bottom,top,radius,tip,n,tint,phase)=>{
+      const color=new THREE.Color(tint);
+      function vertex(j,upper){
+        const a=j*Math.PI*2/n+phase;
+        const r=upper?tip:radius*(1+.13*Math.sin(3*a));
+        const y=upper?top:bottom+.12*radius*Math.cos(5*a);
+        xyz.push(Math.cos(a)*r,y,Math.sin(a)*r);
+        const k=upper?1.3:.73+.19*Math.sin(3*a);
+        rgb.push(color.r*k,color.g*k,color.b*k);
+      }
+      for(let j=0;j<n;j++){
+        vertex(j,false);vertex(j,true);vertex(j+1,false);
+        if(tip){vertex(j+1,false);vertex(j,true);vertex(j+1,true);}
+      }
+    };
+    layer(-.09,.78,.036,.016,6,0x78523a,0);
+    for(let k=0;k<4;k++)layer(.18+k*.156,.65+k*.126,.254-k*.041,0,11,0x416435+k*0x070704,k*.42);
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    g.computeVertexNormals();
+    const count=this.quality==='low'?100:this.quality==='high'?245:160;
+    const trees=this.natureBatch(g,0xffffff,count*belts.length,true);
+    trees.material.vertexColors=true;
+    for(const [a,b,rx,rz] of belts){
+      const first=trees.count;
+      for(let i=0;i<count*2&&trees.count<first+count;i++){
+        const t=this.random()*Math.PI*2,r=Math.sqrt(this.random());
+        const x=a+rx*r*Math.cos(t),z=b+rz*r*Math.sin(t);
+        if(this.terrainNoise(x/84,z/75,19)<.39||this.isNearRoad(x,z,10)||
+          !this.natureClear(x,z,5)||this.isNearBuildings(x,z,12))continue;
+        const y=this.renderedHeight(x,z);
+        if(y<8||y>165||this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+7&&Math.abs(z-f.z)<f.d/2+7))continue;
+        if(this.lakes.some(([cx,cz,w,d])=>this.lakeDistance(x,z,cx,cz,w+8,d+8)<1.18)||
+          this.streams.some(s=>this.roadProjection(s,x,z).d<28))continue;
+        if(Math.abs(this.renderedHeight(x+3,z)-y)>2.6||Math.abs(this.renderedHeight(x,z-3)-y)>2.6)continue;
+        const h=this.randomRange(8,18),w=h*this.randomRange(.76,1.18);
+        const tint=new THREE.Color().setHSL(this.randomRange(.12,.3),.22,this.randomRange(.70,.92));
+        this.natureInstance(trees,x,y,z,w,h,w,0,this.random()*Math.PI,0,tint);
+        this.natureObstacle(x,y-.4,z,w*.035,h*.74);
+      }
     }
   }
 
@@ -2193,10 +2379,16 @@ export class IslandWorld {
       if(c.disabled||c===ignore)continue;
       if(Math.max(origin.x,target.x)<c.minX||Math.min(origin.x,target.x)>c.maxX||Math.max(origin.z,target.z)<c.minZ||Math.min(origin.z,target.z)>c.maxZ)continue;
       const ground=c.minY??this.landHeight((c.minX+c.maxX)/2,(c.minZ+c.maxZ)/2);
-      const bounds=[[c.minX,c.maxX],[c.minY??ground,c.maxY??ground+c.height],[c.minZ,c.maxZ]];
+      // Editor rotation can leave a large empty triangle inside the broad-phase bounds.
+      const box=c.obb;
+      const local=p=>box?[(p.x-box.x)*box.c-(p.z-box.z)*box.sn,p.y,
+        (p.x-box.x)*box.sn+(p.z-box.z)*box.c]:[p.x,p.y,p.z];
+      const start=local(origin),end=local(target);
+      const bounds=[box?[-box.hx,box.hx]:[c.minX,c.maxX],[c.minY??ground,c.maxY??ground+c.height],
+        box?[-box.hz,box.hz]:[c.minZ,c.maxZ]];
       let lo=0,hi=1;
       for(let i=0;i<3;i++){
-        const k=['x','y','z'][i],o=origin[k],d=target[k]-o,[a,b]=bounds[i];
+        const o=start[i],d=end[i]-o,[a,b]=bounds[i];
         if(Math.abs(d)<1e-9){if(o<a||o>b){lo=2;break;}continue;}
         const t1=(a-o)/d,t2=(b-o)/d;
         lo=Math.max(lo,Math.min(t1,t2));hi=Math.min(hi,Math.max(t1,t2));
