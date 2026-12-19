@@ -21,7 +21,7 @@ export function meadow(w){
     ctx.fill();
   }
   const positions=[],uv=[],colors=[],index=[];
-  const blades=w.quality==='low'?2:3;
+  const blades=w.quality==='high'||w.quality==='ultra'?3:2;
   for(let j=0;j<blades;j++){
     const a=j*Math.PI/blades,dx=Math.cos(a),dz=Math.sin(a);
     for(let i=0;i<=2;i++){

@@ -532,7 +532,7 @@ export class IslandWorld {
   buildTerrainAndWater(){
     this.waterClock={value:0};
     const waterMat=waterSurface(this);
-    const n=({low:48,medium:96,high:144,ultra:192})[this.quality];
+    const n=({low:32,medium:64,high:120,ultra:160})[this.quality];
     const seaGrid=new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE,n,n);
     seaGrid.rotateX(-Math.PI/2);
     const sea=shoreline(seaGrid,(x,z)=>this.smooth(-2,2,this.baseLandHeight(x,z)));
@@ -598,7 +598,8 @@ export class IslandWorld {
       }
     }
     g.setAttribute('habitat',new THREE.BufferAttribute(weights,3,true));
-    const mesh=new THREE.Mesh(g,this.terrainMaterial);mesh.receiveShadow=true;this.scene.add(mesh);const key=`${cx},${cz}`;this.tileMeshes.set(key,mesh);this.terrainTiles.set(key,{p,n,cx,cz});
+    // Let early depth tests reject terrain under paved roads and buildings.
+    const mesh=new THREE.Mesh(g,this.terrainMaterial);mesh.renderOrder=3;mesh.receiveShadow=true;this.scene.add(mesh);const key=`${cx},${cz}`;this.tileMeshes.set(key,mesh);this.terrainTiles.set(key,{p,n,cx,cz});
   }
   // Decimate the interior of remote tiles only. Retain every border
   // sample and the full CPU height grid used by physics and editor tools.

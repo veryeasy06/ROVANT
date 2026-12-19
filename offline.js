@@ -1,6 +1,6 @@
 // Cache this release as a unit. Network-first avoids stale development previews.
 const prefix='rovant-41:'+self.registration.scope+':';
-const cacheName=prefix+'43d';
+const cacheName=prefix+'43e';
 const files=['models/scout.glb','vendor/loaders/GLTFLoader.js','vendor/utils/BufferGeometryUtils.js','vendor/utils/SkeletonUtils.js','textures/rough.webp','textures/bricks.webp','textures/oak.webp','textures/stucco.webp','textures/tiles.webp','textures/road-normal.webp','textures/asphalt.webp','textures/bark.webp','textures/cliff.webp','./','textures/day.webp','textures/terrain.webp','textures/field-normal.webp','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
   ...'coachwork workshop junctions avatar meadow relief performance profiles water vegetation terrain lighting surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));

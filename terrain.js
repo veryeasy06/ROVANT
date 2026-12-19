@@ -37,16 +37,21 @@ vec3 layerAt(vec2 index,vec2 uv){
 const blend=`
 vec2 site=landPoint.xz;
 float altitude=landPoint.y;
-float farMix=smoothstep(27.,118.,distance(cameraPosition,landPoint));
+float cameraRange=distance(cameraPosition,landPoint);
+float farMix=smoothstep(27.,118.,cameraRange);
 vec2 rotateUV=mat2(.8,-.6,.6,.8)*site;
-vec2 macroShift=sin(site.yx*.93+sin(site*.67));
-vec3 leaf=layerAt(vec2(0.,1.),site*.24+.03*macroShift);
-vec3 straw=layerAt(vec2(1.,1.),rotateUV*.125);
+
 vec3 macroSample=layerAt(vec2(0.,1.),rotateUV*.014);
 float field=sin(site.x*.104+sin(site.y*.21)*.9)+sin(site.y*.083+cos(site.x*.054));
 float breakUp=macroSample.g-.37+field*.043;
 float dry=clamp(.24+breakUp*1.85+habitatMask.b*.5,.02,.85);
-float blade=mix(leaf.g*2.33,straw.g*1.56,dry);
+float blade=.9;
+if(cameraRange<118.){
+  vec2 macroShift=sin(site.yx*.93+sin(site*.67));
+  vec3 leaf=layerAt(vec2(0.,1.),site*.24+.03*macroShift);
+  vec3 straw=layerAt(vec2(1.,1.),rotateUV*.125);
+  blade=mix(leaf.g*2.33,straw.g*1.56,dry);
+}
 vec3 turf=mix(vec3(.112,.235,.036),vec3(.365,.342,.082),dry);
 turf*=mix(clamp((blade-.89)*1.55+.9,.24,1.68),1.,farMix)*(.59+.88*macroSample.g+.09*sin(site.x*.04+sin(site.y*.037)*3.));
 float wet=habitatMask.g;
@@ -69,13 +74,14 @@ if(cliff>.005){
   vec3 axis=pow(slopeAxis,vec3(3.));
   axis/=max(.001,axis.x+axis.y+axis.z);
   vec2 bedding=vec2(site.x*.033,altitude*.045+site.x*.01+breakUp*.6);
-  float strata=layerAt(vec2(0.,0.),bedding).g*axis.z+
-    layerAt(vec2(0.,0.),vec2(site.y*.027,altitude*.033-site.y*.011)).g*axis.x+
-    layerAt(vec2(0.,0.),rotateUV*.034).g*axis.y;
+  float strata=0.;
+  if(axis.z>.005)strata+=layerAt(vec2(0.,0.),bedding).g*axis.z;
+  if(axis.x>.005)strata+=layerAt(vec2(0.,0.),vec2(site.y*.027,altitude*.033-site.y*.011)).g*axis.x;
+  if(axis.y>.005)strata+=layerAt(vec2(0.,0.),rotateUV*.034).g*axis.y;
   float band=sin(altitude*.047+site.x*.034+breakUp*8.+scree.g*6.);
-  float mineral=(.26*face.g+.32*scree.g+.42*strata);
+  float mineral=(.23*face.g+.37*scree.g+.40*strata);
   vec3 stone=mix(vec3(.185,.146,.112),vec3(.135,.153,.18),smoothstep(48.,240.,altitude));
-  stone*=clamp(pow(mineral*2.15,3.1)*(.94+band*.046),.23,2.);
+  stone*=clamp(pow(mineral*2.13,3.65)*(.94+band*.046),.23,2.);
   stone+=vec3(.055,.035,.009)*smoothstep(.43,.65,scree.r);
   turf=mix(turf,stone,cliff);
   if(altitude>193.){
@@ -102,7 +108,8 @@ export function terrainMaterial(quality){
       .replace('#include <map_fragment>',blend)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         #ifdef USE_ROUGHNESSMAP
-        vec3 rm=texture2D(roughnessMap,site*.234).rgb;
+        vec3 rm=vec3(.74);
+        if(cameraRange<140.)rm=mix(texture2D(roughnessMap,site*.234).rgb,rm,farMix);
         roughnessFactor=clamp(mix(mix(rm.r,rm.b,soilWeight),rm.g,cliff)+.13-.29*wet,.42,1.);
         #else
         roughnessFactor=clamp(.93-.36*wet+.12*breakUp,.44,1.);
@@ -110,11 +117,13 @@ export function terrainMaterial(quality){
 `);
     if(mat.normalMap){
       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+        if(cameraRange<140.){
         vec3 nMap=texture2D(normalMap,site*.27).xyz;
         if(cliff>.08)nMap=mix(nMap,layerAt(vec2(3.,0.),rockUV*.051),cliff);
         nMap=nMap*2.-1.;
-        nMap.xy*=normalScale*(1.-farMix*.86);
-        normal=normalize(tbn*nMap);`);
+        nMap.xy*=normalScale*(1.-farMix);
+        normal=normalize(tbn*nMap);
+        }`);
     }
   };
   return mat;
