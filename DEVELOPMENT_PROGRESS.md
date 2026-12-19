@@ -123,3 +123,8 @@
 نجح فحص 118679 مثلثاً و30724 نقطة جانبية على الوصلات. لا ازدواج في العينات المفحوصة. التالي المركبات والأسلحة.
 
 الملفات: junctions.js world.js offline.js tests/roads.mjs
+
+## V43.07c | Batch vehicle trim, profiled wheels and reflective glazing
+نجحت الطرازات السبعة وفحص Chromium عند التقاطع والسيارة من نفس مكان V42. التالي معدات اللاعب.
+
+الملفات: workshop.js coachwork.js vehicles.js offline.js
