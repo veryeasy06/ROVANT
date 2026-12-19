@@ -1,3 +1,4 @@
+import {waterSurface,shoreline} from './water.js';
 import {nursery} from './vegetation.js';
 import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
@@ -553,27 +554,16 @@ export class IslandWorld {
   }
 
   buildTerrainAndWater(){
-    const waterMat=new THREE.MeshStandardMaterial({color:0x206fa6,roughness:.28,metalness:.08});
-    const water=new THREE.Mesh(new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE),waterMat);water.rotation.x=-Math.PI/2;this.scene.add(water);
     this.waterClock={value:0};
-    waterMat.onBeforeCompile=shader=>{
-      shader.uniforms.elapsed=this.waterClock;
-      shader.vertexShader='varying vec3 waterPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nwaterPoint=(modelMatrix*vec4(position,1.)).xyz;');
-      shader.fragmentShader='varying vec3 waterPoint; uniform float elapsed;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 q=waterPoint.xz;
-        float ripple=sin(q.x*.52+elapsed+sin(q.y*.7))+sin(q.y*.67-elapsed*.7+sin(q.x*.37));
-        float crest=sin(q.y*6.+elapsed*2.+ripple*4.)*sin(q.x*2.1+elapsed*.55+sin(q.y*1.4));
-        float fresnel=pow(1.-abs(normalize(cameraPosition-waterPoint).y),3.);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.41,.71),fresnel*.77);
-        diffuseColor.rgb+=vec3(.055,.11,.16)*(ripple*.24+crest*.3)+vec3(.4,.54,.56)*smoothstep(.86,1.,crest);
-        vec3 reflected=normalize(vec3(-570.,365.+ripple*50.,-310.));
-        float glint=max(dot(normalize(cameraPosition-waterPoint),reflected),0.);
-        diffuseColor.rgb+=vec3(1.,.82,.46)*pow(glint,95.)*(.48+.22*ripple);`);
-    };
+    const waterMat=waterSurface(this);
+    const sea=shoreline(new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE),()=>0);
+    const water=new THREE.Mesh(sea,waterMat);
+    water.rotation.x=-Math.PI/2;
+    this.scene.add(water);
     for(const r of this.streams){
-      const g=new THREE.PlaneGeometry(75,r.len+4);
+      const g=new THREE.PlaneGeometry(75,r.len+4,12,2);
       g.rotateX(-Math.PI/2);
+      shoreline(g,x=>this.smooth(19,37.5,Math.abs(x)));
       const p=g.attributes.position;
       for(let i=0;i<p.count;i++){
         const a=p.getX(i),b=p.getZ(i)+r.len/2;
@@ -599,6 +589,7 @@ export class IslandWorld {
         indices.push(0,1+(i+1)%count,1+i);
       }
       g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
+      shoreline(g,(u,v,i)=>i===0?0:.74);
       this.scene.add(new THREE.Mesh(g,waterMat));
     }
   }

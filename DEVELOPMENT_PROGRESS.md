@@ -31,3 +31,8 @@
 استخدمت ستة نماذج إجرائية مع لحاء وأوراق ورياح خفيفة، ودفعات للعشب والزهور والحصى. فحص 04 و03 و09 ثم مراجعة 04 و03 لتقليل خطوط الأطلس وزيادة الأشجار على السفوح. نجح اختبار العالم قبل تنقيح السفوح. التالي المياه.
 
 الملفات: world.js terrain.js vegetation.js scenery.js offline.js surfaces.js textures/bark.webp ASSETS_LICENSES.md
+
+## 07 Water | moving wave normals, sunlight and shallow river shelves
+مشهد 05 و08 بلا أخطاء. عدّلت اتجاه التموجات لتخفيف التكرار البعيد. الضفاف تقريبية للأنهار والبحيرات، البحر بلا خريطة أعماق. التالي الشخصية.
+
+الملفات: water.js offline.js world.js
