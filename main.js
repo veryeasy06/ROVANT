@@ -1053,7 +1053,7 @@ class ROVANTGame {
         let best=Infinity;
         for(const v of this.fleet){
           const d=v.position.distanceToSquared(this.player.position);
-          v.mesh.visible=d<360000;
+          v.setDistance(d);
           if(!this.player.inVehicle&&d<best){best=d;this.vehicle=v;}
         }
       }

@@ -168,3 +168,8 @@
 اللوبي متاح على feature/v43-lobby-wardrobe. معاينة فعلية وتدوير وتكبير و٤ أطقم و٥ قطع و٣ أنماط ونظارات وسترة. اجتاز wardrobe.py وgameplay.py وفحص الأوفلاين على Chromium مع محاكاة اللمس. تم التحقق من ٣٥ بوت ومن حفظ الزي عند إعادة التحميل ونقله للمباراة دون تغيير التخصص. التالي تجهيز المركبات الميدانية. التشغيل عبر python -m http.server 8080 من جذر المشروع.
 
 الملفات: index.html interface.js main.js offline.js style.css hangar.js lobby.css lobby.js tests/visual/wardrobe.py
+
+## V43.15 | Build five weathered off-road vehicles, a six-wheel chassis and seated driver poses
+استُخدمت صور المستخدم الخمس مرجعاً فقط. Nomad باغي وRoyal شاحنة ست عجلات وRanger دفع رباعي وAtlas فان وDune بيك أب. بقي Falcon وVolt. اختبارات vehicles وworld وtraversal وroads وzone وarmory وgameplay ناجحة. التقط motorpool عشر لقطات من المواقف الفعلية بعد ثلاث جولات مراجعة في Chromium وSwiftShader. تم التحقق من الجلوس والنزول وعدم ظهور أخطاء WebGL. الأداء على هاتف فعلي غير مقاس. اللمسات تقريبية ووضع اليدين يحسب عند الجلوس. التالي إنهاء فحص الأوفلاين ودورات العودة للّوبي.
+
+الملفات: ASSETS_LICENSES.md coachwork.js expedition.js main.js offline.js vehicles.js tests/vehicles.mjs tests/visual/RUN_V43.md tests/visual/motorpool.py

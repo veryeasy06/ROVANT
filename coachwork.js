@@ -1,8 +1,9 @@
+import {expedition,fieldTypes,fieldWheel} from './expedition.js';
 import * as T from 'three';
 import {parts} from './workshop.js';
 
 const designs=new Map();
-let wheelTemplate;
+let wheelTemplate,knobby;
 const black=0x171b20,satin=0x44484b,alloy=0xabb0b2;
 
 function tyre(){
@@ -25,8 +26,8 @@ function tyre(){
 
 function coach([name,L,H,C,Z,paint]){
   const body=parts(),glass=parts(),f=L/2;
-  const sport=name==='Falcon'||name==='Volt',van=name==='Atlas',truck=name==='Dune';
-  const taper=van?.07:sport?.38:.23;
+  const sport=name==='Falcon'||name==='Volt';
+  const taper=sport?.38:.23;
   const belt=sport?.88:1;
   const roof=H-.075,bottom=Z-C/2,top=Z-C*(1-taper)/2;
   const W=1.84*(1-taper*.43);
@@ -67,16 +68,12 @@ function coach([name,L,H,C,Z,paint]){
     body.box(0xb51f21,.677*s,belt-.164,f-.01,.392,.158,.096,.045);
     body.box(0xff6947,.674*s,belt-.137,f+.042,.295,.025,.016);
     body.box(black,.691*s,.506,-f-.047,.245,.063,.069);
-    if(!sport&&!truck)body.box(satin,s*(W/2-.16),H+.018,Z,.049,.067,C*.67,.021);
+    if(!sport)body.box(satin,s*(W/2-.16),H+.018,Z,.049,.067,C*.67,.021);
   }
   body.box(black,0,belt-.192,-f-.024,.807,.247,.093,.044);
   for(let j=-2;j<=2;j++)body.box(satin,0,belt-.192+j*.044,-f-.081,.748,.019,.024);
   body.box(alloy,0,belt-.18,-f-.099,.132,.07,.022,.01);
   body.box(0xeae6d8,0,.66,f+.024,.445,.12,.038);
-  if(truck){
-    body.box(black,0,1,1.29,1.66,.054,1.74);
-    for(const s of [-1,1])body.box(paint,.86*s,1.12,1.3,.137,.31,1.8,.055);
-  }
   if(sport)body.box(paint,0,belt+.102,f-.21,1.74,.082,.235,.035);
   const glazing=glass.finish(.18,.24);
   glazing.material.onBeforeCompile=s=>{
@@ -90,13 +87,27 @@ function coach([name,L,H,C,Z,paint]){
 }
 
 export function vehicleBody(model,wheels){
-  if(!designs.has(model[0]))designs.set(model[0],coach(model));
+  const type=fieldTypes[model[0]];
+  if(!designs.has(model[0]))designs.set(model[0],type?expedition(model):coach(model));
   wheelTemplate??=tyre();
+  if(type)knobby??=fieldWheel();
   const car=designs.get(model[0]).clone();
-  for(const side of [-1,1])for(const axle of [-1,1]){
-    const hub=new T.Group(),wheel=wheelTemplate.clone();
-    hub.position.set(.94*side,.39,axle*model[1]*.315);
-    car.add(hub);hub.add(wheel);wheels.push({hub,wheel,axle,side});
+  const radius=type?.radius??.39;
+  // The third axle follows the surface without biasing chassis pitch.
+  const axles=model[0]==='Royal'?[-1,1,.339]:[-1,1];
+  for(const axle of axles)for(const side of [-1,1]){
+    const hub=new T.Group(),wheel=new T.Group();
+    const fine=(type?knobby:wheelTemplate).clone();
+    fine.scale.setScalar(radius/(type?.445:.39));
+    wheel.add(fine);
+    const far=type?wheelTemplate.clone():null;
+    if(far){
+      far.scale.setScalar(radius/.39);far.visible=false;
+      wheel.add(far);
+    }
+    hub.position.set(.94*side,radius,axle*model[1]*.315);
+    car.add(hub);hub.add(wheel);
+    wheels.push({hub,wheel,axle,side,radius,fine,far});
   }
   return car;
 }

@@ -1,9 +1,10 @@
+import {human} from './avatar.js';
 import {vehicleBody} from './coachwork.js';
 import * as THREE from 'three';
 
 // Length, roof height, cabin length, offset, paint, top speed, grade limit.
 const models=[
-  ['Royal',4.6,1.72,2.5,.15,0x191d23,27,.34],
+  ['Royal',5.94,2.46,1.496,-1.124,0x656448,27,.34],
   ['Dune',4.9,1.95,1.8,-.54,0xbc8544,25,.49],
   ['Falcon',4.4,1.37,2.15,.21,0xa83b32,36,.27],
   ['Ranger',4.7,2.03,3.25,.47,0x475848,26,.5],
@@ -79,6 +80,8 @@ export class RoyalVehicle {
     this.driver = null;
 
     this.mesh = this.buildCarMesh();
+    this.trim=this.mesh.getObjectByName('field-trim');
+    this.close=true;
     this.mesh.position.copy(this.position);
     this.scene.add(this.mesh);
   }
@@ -87,9 +90,59 @@ export class RoyalVehicle {
     return vehicleBody(this.model,this.wheels);
   }
 
+  setDistance(d2){
+    this.mesh.visible=d2<360000;
+    if(!this.trim)return;
+    const close=d2<(this.close?110:88)**2;
+    if(this.close===close)return;
+    this.close=close;
+    this.trim.visible=close;
+    for(const {fine,far} of this.wheels){
+      fine.visible=close;
+      far.visible=!close;
+    }
+  }
+
+  // A single reusable seating pose per player. The actual player rig and its
+  // weapon, first-person arms and locomotion mixer remain untouched on exit.
+  seat(player){
+    if(!this.trim||!player.charConfig?.outfit)return;
+    const rig=player.seatActor??=human(player.charConfig,true);
+    if(!rig)return;
+    const {seat:[height,z],column:[wheelY,wheelZ]}=this.mesh.userData;
+    const scale=this.name==='Nomad'?.939:1;
+    rig.root.scale.setScalar(scale);
+    rig.root.position.set(-.377,height-.967*scale,z);
+    rig.root.visible=true;
+    rig.pack.visible=false;
+    for(const side of ['L','R']){
+      const bone=part=>rig.body.skeleton.getBoneByName(part+side);
+      bone('Thigh').rotation.x=1.422;
+      bone('Calf').rotation.x=-1.202;
+      // Solve the two links once when sitting down. Scout has baked gloves,
+      // so their grip centres are offsets in each elbow's local bind space.
+      const sign=side==='L'?-1:1;
+      const upper=bone('Arm'),elbow=bone('Elbow');
+      const palm=sign<0?new THREE.Vector3(.277,.01,-.19):new THREE.Vector3(-.145,.016,-.262);
+      const target=new THREE.Vector3(sign*.142,wheelY+.046-height,wheelZ-.025-z)
+        .divideScalar(scale).sub(new THREE.Vector3(sign*.194,.474,-.022));
+      const a=elbow.position.length(),b=palm.length(),c=Math.min(a+b,target.length());
+      const u=target.clone().normalize();
+      const along=(a*a-b*b+c*c)/(2*c);
+      const pole=new THREE.Vector3(.26*sign,-1,0);
+      pole.addScaledVector(u,-pole.dot(u)).normalize();
+      const joint=u.multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      upper.quaternion.setFromUnitVectors(elbow.position.clone().normalize(),joint.clone().normalize());
+      const forearm=target.sub(joint).applyQuaternion(upper.quaternion.clone().invert());
+      elbow.quaternion.setFromUnitVectors(palm.normalize(),forearm.normalize());
+    }
+    this.mesh.add(rig.root);
+  }
+
   enter(player, sound) {
     player.isAiming=player.isProne=player.isCrouching=false;
     this.driver = player;
+    this.seat(player);
     player.inVehicle = true;
     if (sound) sound.playCarEnter();
   }
@@ -101,6 +154,7 @@ export class RoyalVehicle {
       const h=this.world.getTerrainHeight(x,z);
       if(Math.abs(h-this.position.y)>1.5||this.world.playerBlocked(x,z,h,.34,1.8,.38))continue;
       player.position.set(x,h,z);player.inVehicle=false;
+      if(player.seatActor)player.seatActor.root.visible=false;
       this.driver=null;this.speed=0;return;
     }
     return;
@@ -127,10 +181,13 @@ export class RoyalVehicle {
       this.mesh.rotation.order='YXZ';
       this.mesh.rotation.x=damp(this.mesh.rotation.x,Math.atan(grade),11,dt);
       this.mesh.rotation.z=damp(this.mesh.rotation.z,Math.atan(bank),10,dt);
-      this.wheels.forEach(({hub,wheel,axle,side},i)=>{
-        hub.position.y=.39+clamp(heights[i]-y+grade*axle*L/2-bank*.94*side,-.14,.14);
+      this.wheels.forEach(({hub,wheel,axle,side,radius})=>{
+        const u=.94*side,v=axle*L/2;
+        const ground=axle===1||axle===-1?heights[(side===1?2:0)+(axle===1?1:0)]:
+          this.world.getTerrainHeight(x+c*u+s*v,z-s*u+c*v);
+        hub.position.y=radius+clamp(ground-y+grade*v-bank*u,-.14,.14);
         if(axle<0)hub.rotation.y=this.steer;
-        wheel.rotation.x-=this.speed*dt/.39;
+        wheel.rotation.x-=this.speed*dt/radius;
       });
     }
     this.mesh.position.copy(pos);this.mesh.rotation.y=this.yaw;
