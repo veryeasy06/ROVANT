@@ -59,12 +59,12 @@ if(soilWeight>.005){
 float cliff=max(1.-smoothstep(.58,.93,inclination+breakUp*.21),smoothstep(68.,164.,altitude+breakUp*64.));
 vec2 rockUV=vec2(landPoint.x-landPoint.z*.47,altitude+.44*landPoint.z);
 if(cliff>.005){
-  vec3 face=layerAt(vec2(0.,0.),rockUV*.051);
+  vec3 face=layerAt(vec2(0.,0.),rockUV*.051+rotateUV*.007);
   vec3 scree=layerAt(vec2(0.,0.),vec2(site.y+.24*site.x,altitude-.14*site.x)*.009);
-  float band=sin(altitude*.31+site.x*.072+breakUp*4.);
+  float band=sin(altitude*.047+site.x*.034+breakUp*8.+scree.g*6.);
   float mineral=(.56*face.g+.44*scree.g);
   vec3 stone=mix(vec3(.185,.146,.112),vec3(.164,.18,.21),smoothstep(48.,240.,altitude));
-  stone*=clamp(pow(mineral*2.36,1.75)*(.98+band*.11),.28,2.2);
+  stone*=clamp(pow(mineral*2.19,2.35)*(.98+band*.11),.28,2.2);
   turf=mix(turf,stone,cliff);
   if(altitude>193.){
     float snow=smoothstep(245.,370.,altitude+68.*breakUp+56.*(scree.r-.5))*smoothstep(.48,.87,inclination);

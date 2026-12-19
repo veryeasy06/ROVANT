@@ -1,7 +1,7 @@
 // Cache this release as a unit. Network-first avoids stale development previews.
 const prefix='rovant-41:'+self.registration.scope+':';
 const cacheName=prefix+'42a';
-const files=['./','textures/day.webp','textures/terrain.webp','textures/field-normal.webp','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
+const files=['textures/cliff.webp','./','textures/day.webp','textures/terrain.webp','textures/field-normal.webp','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
   ...'terrain lighting surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files))));

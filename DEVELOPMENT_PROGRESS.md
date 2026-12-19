@@ -21,3 +21,8 @@
 فحص 09 و04 و02 داخل اللعبة مع أطلس سبع خامات وتفاصيل سطحية. بقيت القمم مخروطيّة وتتطلب تنويع التضاريس. التالي الجبال.
 
 الملفات: terrain.js surfaces.js world.js offline.js ASSETS_LICENSES.md textures/terrain.webp textures/field-normal.webp
+
+## 05 Mountains | cut branching ridges and texture outcrops
+نجح tests/world.mjs على Low وMedium وHigh مع قمة 460 م و12 جسراً و215 بيتاً في Medium. فحص كاميرا 04 و02 بلا أخطاء WebGL. التالي تجديد الغطاء النباتي.
+
+الملفات: world.js terrain.js offline.js surfaces.js textures/cliff.webp ASSETS_LICENSES.md

@@ -1,3 +1,4 @@
+import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
 import {sunRig} from './lighting.js';
 import {daylight,plantShadeTrees} from './scenery.js';
@@ -367,7 +368,13 @@ export class IslandWorld {
       1-Math.hypot((u-90)/185,(v+995)/188),1-Math.hypot((u+1770)/173,(v+321)/195));
     const swells=11*noise(u/245,v/150,122)+4*noise(x/71,z/68,95)+1.3*noise(x/30,z/29,138);
     const height=swells+upland*((ridges-.44)*94+noise(u/116,v/110,84)*21)+crags*(68+100*ridges);
-    return h+mask*height;
+    // Branch ridges along a bent spine, with narrow cuts between strata.
+    // Dampen near authored summits and foundations to keep their elevation.
+    const crest=.56*ridge((u+.44*v)/128,v/217,262)+.29*ridge(u/52,(v-.36*u)/81,341)+.15*ridge(u/27,v/45,329);
+    const valley=1-this.smooth(.03,.29,Math.abs(2*noise((u-.24*v)/180,v/152,417)));
+    const spine=this.smooth(55,170,h)*(1-this.smooth(333,435,h+height));
+    const erosion=spine*(65*(crest-.49)-18*valley+5*Math.sin(.092*h+.024*u));
+    return h+mask*(height+erosion);
   }
 
   planRoadNetwork(){
@@ -2083,11 +2090,13 @@ export class IslandWorld {
     for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),f=1+.16*Math.sin(x*13+y*9+z*7);p.setXYZ(i,x*f,y*f,z*f);}
     geo.computeVertexNormals();
     const rocks=this.natureBatch(geo,0xffffff,n,true);
+    rocks.material.map=surface('cliff',false);
+    rocks.material.map.repeat.set(3,2);
     for(let i=0,k=0;i<n*8&&k<n;i++){
-      const size=this.randomRange(.65,5.5),p=this.naturePoint(size*1.6+2);if(!p)continue;
+      const size=this.randomRange(.65,5.5),p=this.naturePoint(size*1.6+2,320);if(!p)continue;
       const {x,y,z}=p;const sx=size*this.randomRange(.85,1.3),sz=size*this.randomRange(.75,1.25),sy=size*this.randomRange(.55,1.05),r=Math.max(sx,sz)*1.16;
       if(!this.natureClear(x,z,r+1))continue;
-      const col=new THREE.Color().setHSL(.10,.08,this.randomRange(.32,.57));
+      const col=new THREE.Color().setHSL(.10,.08,this.randomRange(.55,.78));
       this.natureInstance(rocks,x,y+sy*.35,z,sx,sy,sz,0,this.random()*6.28,0,col);
       if(size>=1.1)this.natureObstacle(x,y-sy,z,r,sy*2.2,true);k++;
     }
