@@ -128,3 +128,8 @@
 نجحت الطرازات السبعة وفحص Chromium عند التقاطع والسيارة من نفس مكان V42. التالي معدات اللاعب.
 
 الملفات: workshop.js coachwork.js vehicles.js offline.js
+
+## V43.07d | Give the arsenal distinct finishes, stocks, sights and glove poses
+اختبرت الهندسة لـ25 سلاحاً في أربع حالات للمنظار. راجعت أول صور المسدس وM4 وأملت السلاح جانبياً أثناء المشي لإظهار التفاصيل. التالي تحسين الذاكرة.
+
+الملفات: weapons.js player.js tests/armory.mjs

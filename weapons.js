@@ -1,3 +1,4 @@
+import {parts} from './workshop.js';
 import * as THREE from 'three';
 
 export const WEAPON_CATALOG = {
@@ -95,76 +96,100 @@ for(const [i,[family,name,damage,magSize,fireRate]] of variants.entries()){
     color:[0x35444a,0x644436,0x837556,0x475041,0x34323a][i%5],variant:i+1};
 }
 
-export function createWeaponMesh(weaponId, optic=0) {
-  const spec = WEAPON_CATALOG[weaponId] || WEAPON_CATALOG.pistol;
-  const group = new THREE.Group();
-  weaponId=spec.family||weaponId;
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: spec.color,
-    metalness: 0.75,
-    roughness: 0.28
-  });
-  const goldTrim = new THREE.MeshStandardMaterial({
-    color: 0xf5b942,
-    metalness: 0.9,
-    roughness: 0.2
-  });
-
-  if (weaponId === 'pistol') {
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.32), bodyMat);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.09), goldTrim);
-    grip.position.set(0, -0.1, 0.08);
-    grip.rotation.x = 0.25;
-    group.add(slide, grip);
-  } else if (weaponId === 'sniper') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.95), bodyMat);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 8), goldTrim);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.02, -0.65);
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.32, 10), goldTrim);
-    scope.rotation.x = Math.PI / 2;
-    scope.position.set(0, 0.11, -0.05);
-    group.add(body, barrel, scope);
-  } else if (weaponId === 'shotgun') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.78), bodyMat);
-    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.26), goldTrim);
-    pump.position.set(0, -0.03, -0.25);
-    group.add(body, pump);
-  } else {
-    // AR & SMG
-    const len = weaponId === 'ar' ? 0.76 : 0.56;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, len), bodyMat);
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.1), goldTrim);
-    mag.position.set(0, -0.14, -0.05);
-    mag.rotation.x = -0.2;
-    group.add(body, mag);
+// Cosmetic meshes only. Keep the gameplay catalogue and the existing
+// muzzle socket independent of the finish, stock and optic variants.
+function finishWeapon(spec,optic){
+  const p=parts(),family=spec.family||spec.id;
+  const pistol=family==='pistol',smg=family==='smg',long=family==='sniper',pump=family==='shotgun';
+  const variant=spec.variant||0,steel=0x424a50,black=0x1e2328,edge=0x70787c,rubber=0x292a29;
+  const wood=['akm','s686','kar98k','m870'].includes(spec.id);
+  const wrap=wood?0x80462c:pistol?0x36393a:spec.color;
+  const bull=['aug','p90','famas'].includes(spec.id);
+  const reach=long?.95:pistol?.2:smg?.36:.5;
+  const tube=(c,r,d,y,z)=>p.add(new THREE.CylinderGeometry(r,r,d,12),c,0,y,z,Math.PI/2);
+  const box=p.box;
+  const end=-reach*1.17;
+  if(pistol){
+    box(steel,0,.025,-.024,.075,.081,.319,.012);
+    box(black,0,-.023,-.019,.068,.053,.28,.011);
+    box(rubber,0,-.113,.089,.071,.175,.091,.012,-.21);
+    box(edge,0,-.202,.107,.075,.017,.101,.005);
+    for(const s of [-1,1]){
+      box(wrap,s*.036,-.127,.094,.008,.126,.072,.003,-.21);
+      for(let i=0;i<7;i++)box(black,s*.0385,.024,.04+i*.011,.003,.055,.005,0,-.17);
+      box(black,s*.026,.073,.096,.017,.023,.034,.003);
+      box(0xece6bb,s*.026,.074,.114,.007,.008,.003);
+    }
+    box(black,0,.071,-.155,.016,.02,.022);
+    tube(black,.025,.077,.024,-.191);
+    tube(edge,.022,.009,.024,-.232);
+    tube(0x08090a,.016,.004,.024,-.237);
+  }else{
+    const gripZ=smg?.102:.149;
+    const nose=long?.53:smg?.285:.36;
+    const stock=smg?.292:long?.528:.399;
+    box(wrap,0,0,.008,.087,.122,.341,.02);
+    box(steel,0,.034,-.008,.083,.069,.358,.013);
+    box(rubber,0,-.117,gripZ,.063,.184,.081,.012,-.29);
+    box(black,0,-.018,(stock+.169)/2,.061,.07,stock-.16,.015);
+    box(wrap,0,-.032,stock-.044,.084,.145,bull?.236:.146,.024,.08);
+    box(rubber,0,-.043,stock+.031,.093,.18,.032,.012,.08);
+    tube(steel,.023,Math.abs(end)-.122,.019,(end-.122)/2);
+    tube(black,.033,.061,.019,end+.031);
+    tube(edge,.034,.009,.019,end+.049);
+    tube(0x0d0f13,.021,.003,.019,end);
+    if(pump){
+      tube(black,.027,.352,-.042,-.343);
+      if(spec.id==='s686')tube(steel,.024,.435,-.034,-.367);
+    }
+    box(wrap,0,pump?-.043:.008,-(nose+.14)/2,.094,pump?.081:.105,nose-.13,.021);
+    if(!pump||spec.id==='s12k'){
+      const z=bull?.216:-.064,lean=spec.id==='akm'?.385:smg?-.16:.121;
+      const h=long?.106:smg?.236:.172;
+      box(black,0,-.05-h*.46,z,.074,h,.105,.014,lean);
+      box(steel,0,-.05-h*.93,z-h*lean*.46,.078,.021,.11,.005,lean);
+      for(const s of [-1,1])for(let i=-1;i<=1;i++)
+        box(steel,s*.037,-.05-h*.46,z+i*.021,.005,h*.68,.007,0,lean);
+    }
+    for(const s of [-1,1]){
+      box(black,s*.043,.028,.033,.012,.03,.12,.004);
+      box(edge,s*.048,.029,.062,.013,.013,.058);
+      for(let j=0;j<6+variant%4;j++)
+        box(black,s*.047,pump?-.041:.02,-.166-j*(nose-.184)/(5+variant%4),.006,.026,.012,0,-.19);
+    }
+    for(let j=0;j<13;j++)box(black,0,.075,.121-.022*j,.073,.017,.014);
+    if(!long&&!optic){
+      box(black,0,.083,-nose+.024,.024,.073,.023);
+      box(black,0,.094,.123,.059,.032,.036);
+    }
   }
-
-  const variant=spec.variant||0;
-  const length=weaponId==='sniper'?.95:weaponId==='pistol'?.2:weaponId==='smg'?.36:.5;
-  function tube(r,l,y,z,mat){
-    const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,10),mat);
-    m.rotation.x=Math.PI/2;m.position.set(0,y,z);group.add(m);
+  box(black,0,-.08,pistol?-.05:-.003,.018,.06,.014);
+  box(black,0,-.104,pistol?.001:.047,.023,.015,.111);
+  if(optic||long){
+    const len=long?.324:.085+.026*optic,y=pistol?.122:.145;
+    box(black,0,y-.052,0,.057,.06,len*.67,.009);
+    tube(black,.039,len,y,0);
+    for(const sign of [-1,1]){
+      tube(steel,.052,.054,y,sign*len*.45);
+      tube(black,.049,.021,y,sign*(len*.45+.026));
+      tube(0x296170,.04,.005,y,sign*(len*.45+.036));
+    }
+    p.add(new THREE.CylinderGeometry(.023,.023,.034,12),steel,0,y+.05,0);
   }
-  tube(.026,length,.018,-length*.64,bodyMat);
-  tube(.031,.06,.018,-length*1.12,goldTrim);
-  if(weaponId!=='pistol'){
-    const grip=new THREE.Mesh(new THREE.CapsuleGeometry(.044,.11,3,8),bodyMat);
-    grip.position.set(0,-.11,.17);grip.rotation.x=-.28;group.add(grip);
-    for(let i=0;i<4+variant%5;i++)tube(.045,.013,.018,-length*.64-i*.019,goldTrim);
-    const stock=new THREE.Mesh(new THREE.CapsuleGeometry(.062,.15+variant*.004,3,8),bodyMat);
-    stock.position.set(0,-.02,length*.58);stock.rotation.x=1.43;group.add(stock);
-  }
-  if(optic&&weaponId!=='sniper')tube(.04,.1+optic*.03,.105,0,goldTrim);
-  // وميض فوهة السلاح
-  const muzzle = new THREE.Mesh(
-    new THREE.SphereGeometry(0.09, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0 })
-  );
-  muzzle.position.set(0, 0.02, -length*1.17);
-  muzzle.name = 'muzzleFlash';
-  group.add(muzzle);
+  const frame=p.finish(.45,.43);
+  frame.name=spec.id;
+  return {frame,end};
+}
 
+export function createWeaponMesh(weaponId,optic=0){
+  const group=new THREE.Group();
+  const {frame,end}=finishWeapon(WEAPON_CATALOG[weaponId]||WEAPON_CATALOG.pistol,optic);
+  group.add(frame);
+  const flash=new THREE.Mesh(new THREE.OctahedronGeometry(.078),new THREE.MeshBasicMaterial({
+    color:0xffc357,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0
+  }));
+  flash.name='muzzleFlash';flash.scale.set(.63,.63,1.64);
+  flash.position.set(0,.02,end);
+  group.add(flash);
   return group;
 }

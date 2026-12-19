@@ -249,8 +249,8 @@ function createFirstPersonArms(charConfig) {
   const weaponMount = new THREE.Group();
 
   // موضع السلاح أمام الكاميرا
-  weaponMount.position.set(0.10, -0.30, -0.92);
-  weaponMount.rotation.set(-0.025, -0.035, -0.025);
+  weaponMount.position.set(.226, -.269, -.927);
+  weaponMount.rotation.set(-.025, .178, -.047);
 
   group.add(weaponMount);
 
@@ -298,12 +298,12 @@ function attachWeaponHands(weaponMount, charConfig, weaponId) {
   });
 
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xe0ac8b,
+    color: 0x403e39,
     roughness: 0.85
   });
 
   const cuffMat = new THREE.MeshStandardMaterial({
-    color: charConfig.accentColor,
+    color: 0x555741,
     metalness: 0.25,
     roughness: 0.55
   });
@@ -381,6 +381,10 @@ function attachWeaponHands(weaponMount, charConfig, weaponId) {
       )
     );
 
+    for(const t of [.28,.33,.83]){
+      const start=elbow.clone().lerp(wrist,t);
+      arm.add(createArmSegment(start,elbow.clone().lerp(wrist,t+.042),.098-.02*t,.096-.02*t,cuffMat));
+    }
     const elbowJoint = new THREE.Mesh(
       new THREE.SphereGeometry(0.09, 16, 12),
       sleeveMat
@@ -542,7 +546,7 @@ export class PlayerController {
       const hands = attachWeaponHands(
         fpMount,
         this.charConfig,
-        st.id
+        WEAPON_CATALOG[st.id].family||st.id
       );
 
       this.firstPersonRig.userData.leftArm = hands.leftArm;
@@ -795,7 +799,10 @@ export class PlayerController {
 
     // ارتداد خفيف عند إطلاق النار
     this.firstPersonRig.userData.weaponMount.position.y =
-      -0.30 - this.recoilOffset * 0.08;
+      (this.isAiming?-.242:-.269) - this.recoilOffset * .08;
+    const mount=fpArms.weaponMount;
+    mount.position.x=damp(mount.position.x,this.isAiming?.01:.226,16,dt);
+    mount.rotation.y=damp(mount.rotation.y,this.isAiming?0:.178,16,dt);
 
     this.firstPersonRig.userData.weaponMount.rotation.x =
       -0.025 - this.recoilOffset * 0.35;
