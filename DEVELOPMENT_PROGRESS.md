@@ -1,5 +1,5 @@
 # ROVANT V42 · سجل التطوير المحلي
-الفرع `feature/v42-graphics-overhaul`، أساسه آخر لقطة محلية V41 في `5e3fa3b` فوق `9fa0d1d`. بقي main عند `715adb9`. لا رفع أو دمج.
+الفرع `feature/v42-graphics-overhaul`، أساسه آخر لقطة محلية V41 في `5e3fa3b` فوق `9fa0d1d`. بقي main المحلي عند `1944f29` وorigin/main عند `715adb9`. لا رفع أو دمج.
 التشغيل من الجذر بالأمر `python3 -m http.server 8060 --bind 127.0.0.1` ثم فتح http://127.0.0.1:8060/ . يستخدم المشروع Three.js r160 محلياً.
 عند الاستكمال افحص git status وgit log والفقرة الأخيرة هنا. الترتيب المتبقي بعد أي مرحلة يتبع الأرقام التالية.
 
@@ -51,3 +51,8 @@
 تشغيل المستويات الأربعة بكروميوم. أظهر Low عند 640×360 سطح رسم 544×306 بلا أطلس ظل و213 منزلاً، وHigh وUltra حجم 640×360 و215 منزلاً مع ظلال. خصائص العالم تُقرأ عند بدء الجولة. التالي قياس الموارد وتحسينها.
 
 الملفات: profiles.js index.html offline.js surfaces.js terrain.js world.js
+
+## 11 Performance | pool pickups, instance house colours, compact doors, release detached resources and add admin telemetry
+اختُبرت خمس عودات متتالية في Medium عند 640×360 في نسخة تحسين الموارد قبل ضغط ألواح الأبواب. بقيت 10 هندسات و0 خامات و0 أهداف ظل و159 مستمعاً في اللوبي. ارتفع JS Heap بعد GC من 6.27 إلى 6.88 MiB. لا فقدان للسياق ولا دليل حاسم لسبب إغلاق التبويب. نجح اختبار العالم والمركبات بعد دمج الأبواب في المستويات الأربعة. لوحة الأداء من F8 ثم الأداء. التالي مراجعة اللقطات وفحص اللعب الأوفلاين.
+
+الملفات: enemies.js inventory.js main.js performance.js player.js world.js offline.js housing.js tests/world.mjs tests/visual/cycles.py tests/visual/measure.py tests/visual/cameras.json

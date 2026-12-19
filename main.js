@@ -1,3 +1,4 @@
+import {PerformanceMonitor} from './performance.js';
 import {contactPatch} from './lighting.js';
 import {prepareSurfaces} from './surfaces.js';
 import {setupPreferences} from './preferences.js';
@@ -154,8 +155,9 @@ class ROVANTGame {
     this.adminPanel.innerHTML='<strong>ROVANT / ADMIN</strong><small data-stats></small><div class="grid"></div>';
     document.body.appendChild(this.adminPanel);
     this.editor=new WorldEditor(this);
+    this.monitor=new PerformanceMonitor(this);
     this.adminStats=this.adminPanel.querySelector('[data-stats]');
-    for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['خروج F8',()=>this.adminKey('F8')]]){
+    for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['الأداء',()=>this.monitor.set(this.monitor.panel.hidden)],['خروج F8',()=>this.adminKey('F8')]]){
       const b=document.createElement('button');b.textContent=label;b.dataset.adminAction=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
     }
     const atlas=this.atlas=document.getElementById('atlas');
@@ -187,6 +189,7 @@ class ROVANTGame {
   }
 
   resetAdmin() {
+    this.monitor.set(false);
     this.editor?.close();
     if(this.player) this.player.adminGod = false;
     this.admin = this.adminFly = this.adminFree = false;
@@ -300,7 +303,8 @@ class ROVANTGame {
 
   clearFirstPersonRig() {
     if (this.player && this.player.firstPersonRig) {
-      this.camera.remove(this.player.firstPersonRig);
+      this.detachedHands=this.player.firstPersonRig;
+      this.detachedHands.removeFromParent();
     }
   }
 
@@ -309,6 +313,10 @@ class ROVANTGame {
     const resources = new Set();
     const collect = obj => {
       if (obj.geometry) resources.add(obj.geometry);
+      if(obj.userData.far){
+        resources.add(obj.userData.near);
+        resources.add(obj.userData.far);
+      }
       if (obj.isInstancedMesh) resources.add(obj);
       if (obj.shadow) resources.add(obj.shadow);
       if (!obj.material) return;
@@ -320,6 +328,14 @@ class ROVANTGame {
         }
       }
     };
+    this.clearFirstPersonRig();
+    this.detachedHands?.traverse(collect);
+    this.detachedHands=null;
+    for(const template of this.lootManager?.templates.values()||[])template.traverse(collect);
+    for(const bot of this.enemyManager?.bots||[]){
+      clearTimeout(bot.removalTimer);
+      if(!bot.rig.root.parent)bot.rig.root.traverse(collect);
+    }
     for (const entry of this.world?.streamEntries || []) {
       if (!entry.obj.parent) entry.obj.traverse(collect);
     }
@@ -330,6 +346,7 @@ class ROVANTGame {
     this.scene.environment=null;
     this.contact=null;
     for (const resource of resources) resource.dispose();
+    this.renderer.renderLists.dispose();
     this.world = null;
     this.lobbyRig = null;
     for (const child of [...this.scene.children]) {
@@ -375,7 +392,12 @@ class ROVANTGame {
   }
 
   buildLobbyShowcase() {
-    if (this.lobbyRig) this.scene.remove(this.lobbyRig.root);
+    if (this.lobbyRig) {
+      this.lobbyRig.root.traverse(node=>{
+        if(node.isMesh){node.geometry.dispose();node.material.dispose();}
+      });
+      this.lobbyRig.root.removeFromParent();
+    }
 
     this.lobbyRig = buildCharacterRig(this.selectedCharacter, true);
 
@@ -1017,6 +1039,7 @@ class ROVANTGame {
     requestAnimationFrame((t) => this.loop(t));
 
     if (this.mode === 'loading' || this.paused || this.atlas.open || this.mode === 'ended') {
+      this.monitor.last=0;
       this.lastTime=now;
       return;
     }
@@ -1162,6 +1185,7 @@ class ROVANTGame {
     }
 
     this.renderer.render(this.scene, this.camera);
+    if(this.mode==='battle')this.monitor.sample(now);
   }
 }
 

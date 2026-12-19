@@ -5,7 +5,7 @@ import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
 import {sunRig} from './lighting.js';
 import {daylight,plantShadeTrees} from './scenery.js';
-import {housePlan,buildExterior} from './housing.js';
+import {housePlan,buildExterior,doorPanel} from './housing.js';
 import {routes} from './routes.js';
 
 import {sites, crossings, villages, riverSegments} from './atlas.js';
@@ -610,12 +610,45 @@ export class IslandWorld {
     g.setAttribute('habitat',new THREE.BufferAttribute(weights,3,true));
     const mesh=new THREE.Mesh(g,this.terrainMaterial);mesh.receiveShadow=true;this.scene.add(mesh);const key=`${cx},${cz}`;this.tileMeshes.set(key,mesh);this.terrainTiles.set(key,{p,n,cx,cz});
   }
+  // Decimate the interior of remote tiles only. Retain every border
+  // sample and the full CPU height grid used by physics and editor tools.
+  setTerrainDetail(mesh,coarse){
+    const geo=mesh.geometry,n=this.terrainN;
+    if(!this.fullIndex){
+      this.fullIndex=geo.index.array.slice();
+      const simplified=[];
+      const collapse=i=>{
+        const x=i%(n+1),z=Math.floor(i/(n+1));
+        if(x<2||z<2||x>n-2||z>n-2)return i;
+        return i-(x%2)-(z%2)*(n+1);
+      };
+      for(let i=0;i<this.fullIndex.length;i+=3){
+        const a=collapse(this.fullIndex[i]),b=collapse(this.fullIndex[i+1]),c=collapse(this.fullIndex[i+2]);
+        if(a!==b&&b!==c&&a!==c)simplified.push(a,b,c);
+      }
+      this.farIndex=new Uint16Array(simplified);
+    }
+    const indices=coarse?this.farIndex:this.fullIndex;
+    geo.index.array.set(indices);
+    geo.index.needsUpdate=true;
+    geo.setDrawRange(0,indices.length);
+    mesh.userData.coarse=coarse;
+  }
   streamTerrain(pos,force){
     const now=performance.now();if(!force&&now-this.terrainLast<60)return;this.terrainLast=now;
     const range=this.profile.terrain, radius=range+Math.min(1500,Math.max(0,pos.y-80));const pending=[];
     for(const [key,mesh] of this.tileMeshes){const [x,z]=key.split(',').map(Number);if(Math.hypot(x-pos.x,z-pos.z)>radius+800){mesh.removeFromParent();mesh.geometry.dispose();this.tileMeshes.delete(key);this.terrainTiles.delete(key);}}
     for(let x=Math.floor((pos.x-radius)/500)*500;x<=pos.x+radius;x+=500)for(let z=Math.floor((pos.z-radius)/500)*500;z<=pos.z+radius;z+=500){const d=Math.hypot(x-pos.x,z-pos.z);if(d<=radius&&this.tilePossible(x,z)&&!this.tileMeshes.has(`${x},${z}`))pending.push({x,z,d});}
-    pending.sort((a,b)=>a.d-b.d);for(const q of pending.slice(0,force?9:2))this.makeTile(q.x,q.z);
+    pending.sort((a,b)=>a.d-b.d);
+    const budget=force?9:2;
+    this.terrainPending=Math.max(0,pending.length-budget);
+    for(const q of pending.slice(0,budget))this.makeTile(q.x,q.z);
+    for(const [key,mesh] of this.tileMeshes){
+      const {cx,cz}=this.terrainTiles.get(key);
+      const distance=Math.hypot(cx-pos.x,cz-pos.z);
+      if(distance>1450&&!mesh.userData.coarse)this.setTerrainDetail(mesh,true);
+      if(distance<1250&&mesh.userData.coarse)this.setTerrainDetail(mesh,false);
+    }
   }
 
   getFootprintHeights(x, z, width, depth, rotation = 0) {
@@ -1349,14 +1382,18 @@ export class IslandWorld {
     frame.position.z=depth/2;
     group.add(frame);
     const panels=[];
+    this.doorPanels??=[doorPanel(-1),doorPanel(1)];
+    this.doorPaint??=new Map();
+    const key=wood.color.getHex();
+    if(!this.doorPaint.has(key)){
+      const finish=wood.clone();
+      finish.vertexColors=true;
+      this.doorPaint.set(key,finish);
+    }
     for(const sign of [-1,1]){
-      const leaf=new THREE.Group();
+      const leaf=new THREE.Mesh(this.doorPanels[sign<0?0:1],this.doorPaint.get(key));
+      leaf.castShadow=leaf.receiveShadow=true;
       leaf.position.x=sign*door/4;frame.add(leaf);panels.push(leaf);
-      this.createBuildingPart(leaf,0,1.5,0,door/2,3,.11,wood);
-      for(const face of [-1,1]){
-        for(const y of [.68,2.15])this.createBuildingPart(leaf,0,y,.062*face,1.14,1.08,.04,tile);
-        this.createBuildingPart(leaf,-sign*.53,1.25,.105*face,.07,.36,.09,stone);
-      }
     }
     const gate={frame,panels,progress:0,open:false,hits:0};
     const blocker=part(0,1.5,depth/2,door,3,.13,wood,true);
@@ -1719,16 +1756,18 @@ export class IslandWorld {
       for(const m of [...g.children]){
         if(!m.isMesh||(m.geometry!==unit&&m.geometry!==this.shrubGeometry&&m.geometry.type!=='BoxGeometry')||!m.material.isMeshStandardMaterial)continue;
         const geo=m.geometry===this.shrubGeometry?m.geometry:unit;
-        const key=[geo.id,Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.color.getHex(),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
+        const key=[geo.id,Math.floor(m.matrixWorld.elements[12]/160),Math.floor(m.matrixWorld.elements[14]/160),m.material.roughness,m.material.metalness,m.material.emissive.getHex(),m.material.map?.uuid,m.material.bumpMap?.uuid,m.material.bumpScale,m.material.transparent,m.material.opacity,m.material.side,m.material.depthWrite,m.material.alphaTest].join(':');
         if(!batches.has(key))batches.set(key,{geo,mat:m.material,items:[]});
         const p=m.geometry.parameters;
-        batches.get(key).items.push({matrix:m.geometry===geo?m.matrixWorld.clone():m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)),id:g.userData.editId});
+        batches.get(key).items.push({tint:m.material.color,matrix:m.geometry===geo?m.matrixWorld.clone():m.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(p.width,p.height,p.depth)),id:g.userData.editId});
         g.remove(m);if(m.geometry!==geo)m.geometry.dispose();
       }
     }
     for(const {geo,mat,items} of batches.values()){
-      const mesh=new THREE.InstancedMesh(geo,mat,items.length);
-      items.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(item.id!==undefined)this.editBuildings[item.id].instances.push({mesh,i});});
+      const base=mat.clone();
+      base.color.set(0xffffff);
+      const mesh=new THREE.InstancedMesh(geo,base,items.length);
+      items.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);mesh.setColorAt(i,item.tint);if(item.id!==undefined)this.editBuildings[item.id].instances.push({mesh,i});});
       mesh.userData.editIds=items.map(item=>item.id);
       mesh.castShadow=this.quality!=='low'&&!mat.transparent;mesh.receiveShadow=true;
       mesh.instanceMatrix.needsUpdate=true;this.scene.add(mesh);
@@ -2212,6 +2251,9 @@ export class IslandWorld {
   updateStreaming(pos,force=false){
     this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
     this.sky.position.set(pos.x,pos.y,pos.z);
+    const aerial=this.smooth(160,1250,pos.y);
+    this.scene.fog.near=125+590*aerial;
+    this.scene.fog.far=2440+1260*aerial;
     this.followSun(pos);
     this.sunDisk.position.copy(this.sun.target.position).addScaledVector(this.sunVector,2.7);
     this.waterClock.value=performance.now()/1000;

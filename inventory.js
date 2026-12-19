@@ -153,7 +153,7 @@ export class LootManager {
         if(!this.templates.has(key))this.templates.set(key,model(item));
         const mesh=this.templates.get(key).clone();
         if(item.type==='weapon')mesh.scale.setScalar(.69);
-        mesh.visible=false;scene.add(mesh);
+        mesh.visible=false;
         this.crates.push({mesh,house:b,phase:random()*6.28,spot,item,position:new THREE.Vector3(),opened:false});
       }
     }
@@ -186,7 +186,11 @@ export class LootManager {
       if (c.opened) continue;
 
       c.mesh.visible=!c.house?.deleted&&pos.distanceToSquared(c.position)<3600;
-      if(!c.mesh.visible)continue;
+      if(!c.mesh.visible){
+        if(c.mesh.parent)c.mesh.removeFromParent();
+        continue;
+      }
+      if(!c.mesh.parent)this.scene.add(c.mesh);
       c.mesh.rotation.y += dt * .68;
       c.mesh.position.y =
         c.baseY + Math.sin(performance.now() * 0.0018 + c.phase) * 0.09;

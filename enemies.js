@@ -1,3 +1,4 @@
+import {clearEquipment} from './performance.js';
 
 import * as THREE from 'three';
 import { CHARACTERS, buildCharacterRig, poseCharacter } from './player.js';
@@ -102,7 +103,7 @@ export class EnemyManager {
         const crate=loot.getNearestCrate(bot.position,2);
         if(crate&&crate.item.type==='weapon'){
           bot.weaponId=crate.item.id;bot.ammo=WEAPON_CATALOG[bot.weaponId].magSize;
-          bot.weaponMesh.removeFromParent();bot.weaponMesh=createWeaponMesh(bot.weaponId);
+          clearEquipment(bot.rig.weaponMount);bot.weaponMesh=createWeaponMesh(bot.weaponId);
           bot.rig.weaponMount.add(bot.weaponMesh);
           crate.opened=true;crate.mesh.removeFromParent();
         }
@@ -208,7 +209,7 @@ export class EnemyManager {
       bot.rig.root.rotation.x = Math.PI / 2;
       bot.rig.root.position.y += 0.25;
 
-      setTimeout(() => {
+      bot.removalTimer=setTimeout(() => {
         if (bot.rig.root.parent) {
           this.scene.remove(bot.rig.root);
         }

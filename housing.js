@@ -172,3 +172,31 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
     for(const sign of [-1,1])part(sign*w/2,4.58,D+.73,.11,.1,1.31,dark);
   }
 }
+
+// The door slides as a single part. Bake its boards and handles once per side
+// while keeping each panel's independent transform and damage state.
+export function doorPanel(sign){
+  const geometry=new THREE.BufferGeometry();
+  const points=[],normals=[],uv=[],colors=[],indices=[];
+  const block=(x,y,z,w,h,d,tint)=>{
+    const box=new THREE.BoxGeometry(w,h,d).translate(x,y,z);
+    const base=points.length/3;
+    const colour=new THREE.Color(tint);
+    points.push(...box.attributes.position.array);
+    normals.push(...box.attributes.normal.array);
+    uv.push(...box.attributes.uv.array);
+    for(const index of box.index.array)indices.push(base+index);
+    for(let j=0;j<box.attributes.position.count;j++)colors.push(colour.r,colour.g,colour.b);
+    box.dispose();
+  };
+  block(0,1.5,0,1.4,3,.11,0xffffff);
+  for(const face of [-1,1]){
+    for(const y of [.68,2.15])block(0,y,.062*face,1.14,1.08,.04,0xbfb0a7);
+    block(-sign*.53,1.25,.105*face,.07,.36,.09,0xffeb9a);
+  }
+  for(const [k,list] of Object.entries({position:points,normal:normals,color:colors,uv})){
+    geometry.setAttribute(k,new THREE.Float32BufferAttribute(list,k==='uv'?2:3));
+  }
+  geometry.setIndex(indices);
+  return geometry;
+}

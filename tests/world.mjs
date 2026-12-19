@@ -21,7 +21,7 @@ const ctx=new Proxy({
 },{get:(obj,key)=>obj[key]??(()=>{})});
 globalThis.document={createElement:()=>({getContext:()=>ctx})};
 assert.equal(Object.keys(WEAPON_CATALOG).length,25);
-for(const quality of ['low','medium','high']){
+for(const quality of ['low','medium','high','ultra']){
   const scene=new Scene();
   const w=new IslandWorld(scene,quality);
   assert.deepEqual(w.mapBounds,{minX:-4000,maxX:4000,minZ:-4000,maxZ:4000});

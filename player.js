@@ -1,3 +1,4 @@
+import {clearEquipment} from './performance.js';
 
 import * as THREE from 'three';
 import { WEAPON_CATALOG, createWeaponMesh } from './weapons.js';
@@ -512,15 +513,9 @@ export class PlayerController {
   }
 
   equipMesh() {
-    while (this.rig.weaponMount.children.length > 0) {
-      this.rig.weaponMount.remove(this.rig.weaponMount.children[0]);
-    }
-
-    const fpMount = this.firstPersonRig.userData.weaponMount;
-
-    while (fpMount.children.length > 0) {
-      fpMount.remove(fpMount.children[0]);
-    }
+    const fpMount=this.firstPersonRig.userData.weaponMount;
+    clearEquipment(this.rig.weaponMount);
+    clearEquipment(fpMount);
 
     const st = this.currentWeaponState;
 
