@@ -1,3 +1,4 @@
+import {linkSurfaces} from './junctions.js';
 import {meadow} from './meadow.js';
 import {fold} from './relief.js';
 import {profiles} from './profiles.js';
@@ -858,25 +859,25 @@ export class IslandWorld {
 
   buildConnectors(){
     const chunks=new Map();
-    for(const r of this.roads){
-      if(!r.connector)continue;
-      const key=Math.floor(r.ax/320)+','+Math.floor(r.az/320);
-      if(!chunks.has(key))chunks.set(key,{vertices:[],uv:[],indices:[],colors:[]});
-      const {vertices,uv,indices,colors}=chunks.get(key);
-      const n=Math.ceil((r.len+7)/3);
-      for(let i=0;i<=n;i++){
-        const t=-3.5+i*(r.len+7)/n;
-        for(const a of [-4.5,-4.1,-3.95,0,3.95,4.1,4.5]){
-          const x=r.ax+t*r.dx+a*r.dz,z=r.az+t*r.dz-a*r.dx;
-          const k=vertices.length/3;
+    linkSurfaces(this,poly=>{
+      const [ax,az]=poly[0],key=Math.floor(ax/320)+','+Math.floor(az/320);
+      if(!chunks.has(key))chunks.set(key,{vertices:[],uv:[],indices:[],colors:[],ids:new Map()});
+      const {vertices,uv,indices,colors,ids}=chunks.get(key);
+      const idsInFace=poly.map(([x,z,tone])=>{
+        const k=x.toFixed(4)+','+z.toFixed(4);
+        if(!ids.has(k)){
+          ids.set(k,vertices.length/3);
           vertices.push(x,this.renderedHeight(x,z)+.14,z);
-          uv.push(x/6,z/6);
-          const tone=Math.abs(a)===4.1?2.4:.93;
-          colors.push(tone,tone,tone*.95);
-          if(i&&a!==-4.5)indices.push(k-8,k-1,k-7,k-7,k-1,k);
+          uv.push(x/6,z/6);colors.push(tone,tone,tone*.95);
         }
+        return ids.get(k);
+      });
+      for(let i=2;i<poly.length;i++){
+        const [b,c]=poly[i-1],[d,e]=poly[i];
+        if(Math.abs((b-ax)*(e-az)-(c-az)*(d-ax))<.0001)continue;
+        indices.push(idsInFace[0],idsInFace[i-1],idsInFace[i]);
       }
-    }
+    });
     const mat=this.roadSurfaceMaterial('old');mat.vertexColors=true;
     for(const {vertices,uv,indices,colors} of chunks.values()){
       const g=new THREE.BufferGeometry();
@@ -884,7 +885,7 @@ export class IslandWorld {
       g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
       g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       g.setIndex(indices);g.computeVertexNormals();
-      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
+      const mesh=new THREE.Mesh(g,mat);mesh.name="RuralLink";mesh.receiveShadow=true;this.scene.add(mesh);
     }
   }
 

@@ -1,8 +1,8 @@
 // Cache this release as a unit. Network-first avoids stale development previews.
 const prefix='rovant-41:'+self.registration.scope+':';
-const cacheName=prefix+'43b';
+const cacheName=prefix+'43c';
 const files=['models/scout.glb','vendor/loaders/GLTFLoader.js','vendor/utils/BufferGeometryUtils.js','vendor/utils/SkeletonUtils.js','textures/rough.webp','textures/bricks.webp','textures/oak.webp','textures/stucco.webp','textures/tiles.webp','textures/road-normal.webp','textures/asphalt.webp','textures/bark.webp','textures/cliff.webp','./','textures/day.webp','textures/terrain.webp','textures/field-normal.webp','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
-  ...'avatar meadow relief performance profiles water vegetation terrain lighting surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
+  ...'junctions avatar meadow relief performance profiles water vegetation terrain lighting surfaces scenery battle-ui housing preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files))));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

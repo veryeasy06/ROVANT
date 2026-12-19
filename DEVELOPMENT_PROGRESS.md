@@ -118,3 +118,8 @@
 32 محاكاة كاملة، الزوايا الأربع آمنة قبل التقلص، 7 مراحل متداخلة حتى 40 م. الجدار أعلى من القمم. التالي الطرق.
 
 الملفات: safezone.js world.js atlas.js tests/zone.mjs
+
+## V43.07b | Clip rural links to existing carriageways and round exposed corners
+نجح فحص 118679 مثلثاً و30724 نقطة جانبية على الوصلات. لا ازدواج في العينات المفحوصة. التالي المركبات والأسلحة.
+
+الملفات: junctions.js world.js offline.js tests/roads.mjs
