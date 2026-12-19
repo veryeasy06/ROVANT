@@ -26,3 +26,8 @@
 نجح tests/world.mjs على Low وMedium وHigh مع قمة 460 م و12 جسراً و215 بيتاً في Medium. فحص كاميرا 04 و02 بلا أخطاء WebGL. التالي تجديد الغطاء النباتي.
 
 الملفات: world.js terrain.js offline.js surfaces.js textures/cliff.webp ASSETS_LICENSES.md
+
+## 06 Forest | six seeded branch models, near meadow and distant canopy LOD
+استخدمت ستة نماذج إجرائية مع لحاء وأوراق ورياح خفيفة، ودفعات للعشب والزهور والحصى. فحص 04 و03 و09 ثم مراجعة 04 و03 لتقليل خطوط الأطلس وزيادة الأشجار على السفوح. نجح اختبار العالم قبل تنقيح السفوح. التالي المياه.
+
+الملفات: world.js terrain.js vegetation.js scenery.js offline.js surfaces.js textures/bark.webp ASSETS_LICENSES.md

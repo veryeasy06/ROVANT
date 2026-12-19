@@ -1,3 +1,4 @@
+import {nursery} from './vegetation.js';
 import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
 import {sunRig} from './lighting.js';
@@ -74,6 +75,7 @@ export class IslandWorld {
     this.buildGroundDetails();
     this.buildGroves();
     plantShadeTrees(this);
+    this.plant=null;
     // Bound cached heights for distant bots once map placement is complete.
     this.samples = new Map();
     this.sampleLimit = 4096;
@@ -523,9 +525,7 @@ export class IslandWorld {
     this.scene.add(group);
     const steel=new THREE.MeshStandardMaterial({color:0x303c46});
     const glass=new THREE.MeshStandardMaterial({color:0xe3c795,emissive:0x7c623f});
-    const bark=new THREE.MeshStandardMaterial({color:0x564332});
-    const leaves=new THREE.IcosahedronGeometry(1,1);
-    const greens=[0x40572b,0x63773a,0x536c39].map(color=>new THREE.MeshStandardMaterial({color}));
+    this.streetTrees=[];
     for(const c of this.settlements){
       if(!c.urban)continue;
       for(let i=-5;i<=5;i++)for(const side of [-1,1])for(const across of [true,false]){
@@ -539,15 +539,7 @@ export class IslandWorld {
         if(y<4)continue;
         if(tree){
           const h=4+this.terrainNoise(x,z,11)*2;
-          this.createBuildingPart(group,x,y+h/2,z,.31,h,.31,bark);
-          for(let n=0;n<4;n++){
-            const a=n*2.1+i;
-            const m=new THREE.Mesh(leaves,greens[n%3]);
-            m.position.set(x+(n===3?0:Math.cos(a)),y+h+(n===3?1.3:0),z+(n===3?0:Math.sin(a)));
-            m.scale.set(1.65,1.72,1.65);
-            m.castShadow=true;
-            group.add(m);
-          }
+          this.streetTrees.push({x,y,z,h:h+2});
         }else{
           this.createBuildingPart(group,x,y+2.98,z,.128,6,.128,steel);
           this.createBuildingPart(group,x,y+.41,z,.27,.84,.27,steel);
@@ -1957,6 +1949,7 @@ export class IslandWorld {
       const t=((x-b.ax)*b.dx+(z-b.az)*b.dz)/b.len;
       if(t>=0&&t<=1&&Math.abs((x-b.ax)*b.dz-(z-b.az)*b.dx)<b.width/2+clearance)return null;
     }
+    if(this.streams.some(r=>this.roadProjection(r,x,z).d<38+clearance))return null;
     return {x,y,z};
   }
 
@@ -1988,46 +1981,20 @@ export class IslandWorld {
 
   buildFoliageInstanced(){
     const n=this.quality==='low'?2700:this.quality==='high'?9700:5800;
-    const trunk=this.natureBatch(new THREE.CylinderGeometry(.55,1,1,9),0x79583e,n,true);
-    const branches=this.natureBatch(new THREE.CylinderGeometry(.35,1,1,6),0x79583e,n*3,true);
-    const leaves=new THREE.IcosahedronGeometry(1,1),points=leaves.attributes.position;
-    for(let i=0;i<points.count;i++){
-      const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
-      const k=1+.17*Math.sin(x*24+z*17+y*12);
-      points.setXYZ(i,k*x,k*y,k*z);
+    this.plant=nursery(this,n+3600);
+    for(const {x,y,z,h} of this.streetTrees){
+      this.plant(x*z%3===0?2:3,x,y,z,h);
+      this.natureObstacle(x,y-.25,z,.23,h*.63);
     }
-    leaves.computeVertexNormals();
-    const crown=this.natureBatch(leaves,0xffffff,n*5,true);
-    const boughs=new THREE.ConeGeometry(1,1,15,2);
-    const pos=boughs.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const a=Math.atan2(pos.getZ(i),pos.getX(i));
-      const spread=1+.16*Math.cos(7*a)+.06*Math.sin(3*a);
-      pos.setXYZ(i,pos.getX(i)*spread,pos.getY(i)+.07*Math.sin(5*a),pos.getZ(i)*spread);
-    }
-    boughs.computeVertexNormals();
-    const pine=this.natureBatch(boughs,0xffffff,n*4,true);
     for(let i=0,k=0;i<n*8&&k<n;i++){
       const p=this.naturePoint(7,145);if(!p)continue;
       const {x,y,z}=p;if(this.terrainNoise(x/185,z/185,8)<.31)continue;const h=this.randomRange(7,16),r=h*.055;
       if(!this.natureClear(x,z,3))continue;
       const slope=Math.hypot(this.landHeight(x+2,z)-this.landHeight(x-2,z),this.landHeight(x,z+2)-this.landHeight(x,z-2))/4;
       if(slope>.75)continue;
-      this.natureInstance(trunk,x,y+h*.36,z,r,h*.78,r);
-      const conifer=y>65||this.random()<.35;
-      const col=new THREE.Color().setHSL(this.randomRange(.22,.32),this.randomRange(.32,.58),this.randomRange(.23,.42));
-      if(conifer){
-        for(let j=0;j<4;j++){const w=h*(.29-j*.052);this.natureInstance(pine,x,y+h*(.48+j*.15),z,w,h*.43,w,0,this.random()*6.28,0,col);}
-      }else{
-        for(let j=0;j<3;j++){
-          const a=j*2.094+this.random()*.5,dx=Math.cos(a),dz=Math.sin(a),len=h*.29;
-          const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.85,dz).normalize());
-          const e=new THREE.Euler().setFromQuaternion(q);
-          this.natureInstance(branches,x+dx*len*.32,y+h*.62,z+dz*len*.32,r*.52,len,r*.52,e.x,e.y,e.z);
-          this.natureInstance(crown,x+dx*h*.17,y+h*.78,z+dz*h*.17,h*.22,h*.20,h*.22,0,a,0,col);
-        }
-        this.natureInstance(crown,x,y+h*.94,z,h*.25,h*.23,h*.25,0,this.random()*6.28,0,col);
-      }
+      const t=this.random(),sel=this.terrainNoise(x/106,z/106,471);
+      const type=y>65||sel<.34?(t<.55?0:1):t<.04?5:t<.22?4:sel<.63?2:3;
+      this.plant(type,x,y,z,type===4?h*.59:h);
       this.natureObstacle(x,y-.4,z,r,h*.85);k++;
     }
   }
@@ -2035,50 +2002,27 @@ export class IslandWorld {
   buildGroves(){
     // Forest belts around the north passes, western ridge and river valleys.
     // One vertex-coloured fir geometry keeps a grove to one draw per loaded cell.
-    const belts=[[-355,-510,340,225],[320,-542,290,205],[784,-927,195,320],
+    const belts=[[-295,-740,345,120],[215,-803,335,175],[-355,-510,340,225],[320,-542,290,205],[784,-927,195,320],
       [-867,-1165,290,435],[-990,-380,320,210],[-1850,-625,223,310],
       [-1502,52,228,290],[1440,256,340,178],[640,745,250,165],
       [-540,886,235,214],[-2600,1360,215,240],[2330,1720,235,190]];
-    const xyz=[],rgb=[];
-    const layer=(bottom,top,radius,tip,n,tint,phase)=>{
-      const color=new THREE.Color(tint);
-      function vertex(j,upper){
-        const a=j*Math.PI*2/n+phase;
-        const r=upper?tip:radius*(1+.13*Math.sin(3*a));
-        const y=upper?top:bottom+.12*radius*Math.cos(5*a);
-        xyz.push(Math.cos(a)*r,y,Math.sin(a)*r);
-        const k=upper?1.3:.73+.19*Math.sin(3*a);
-        rgb.push(color.r*k,color.g*k,color.b*k);
-      }
-      for(let j=0;j<n;j++){
-        vertex(j,false);vertex(j,true);vertex(j+1,false);
-        if(tip){vertex(j+1,false);vertex(j,true);vertex(j+1,true);}
-      }
-    };
-    layer(-.09,.78,.036,.016,6,0x78523a,0);
-    for(let k=0;k<4;k++)layer(.18+k*.156,.65+k*.126,.254-k*.041,0,11,0x416435+k*0x070704,k*.42);
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-    g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
-    g.computeVertexNormals();
     const count=this.quality==='low'?100:this.quality==='high'?245:160;
-    const trees=this.natureBatch(g,0xffffff,count*belts.length,true);
-    trees.material.vertexColors=true;
+    let planted=0;
     for(const [a,b,rx,rz] of belts){
-      const first=trees.count;
-      for(let i=0;i<count*2&&trees.count<first+count;i++){
+      const first=planted;
+      for(let i=0;i<count*2&&planted<first+count;i++){
         const t=this.random()*Math.PI*2,r=Math.sqrt(this.random());
         const x=a+rx*r*Math.cos(t),z=b+rz*r*Math.sin(t);
         if(this.terrainNoise(x/84,z/75,19)<.39||this.isNearRoad(x,z,10)||
           !this.natureClear(x,z,5)||this.isNearBuildings(x,z,12))continue;
         const y=this.renderedHeight(x,z);
-        if(y<8||y>165||this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+7&&Math.abs(z-f.z)<f.d/2+7))continue;
+        if(y<8||y>211||this.facilities.some(f=>Math.abs(x-f.x)<f.w/2+7&&Math.abs(z-f.z)<f.d/2+7))continue;
         if(this.lakes.some(([cx,cz,w,d])=>this.lakeDistance(x,z,cx,cz,w+8,d+8)<1.18)||
-          this.streams.some(s=>this.roadProjection(s,x,z).d<28))continue;
+          this.streams.some(s=>this.roadProjection(s,x,z).d<43))continue;
         if(Math.abs(this.renderedHeight(x+3,z)-y)>2.6||Math.abs(this.renderedHeight(x,z-3)-y)>2.6)continue;
         const h=this.randomRange(8,18),w=h*this.randomRange(.76,1.18);
-        const tint=new THREE.Color().setHSL(this.randomRange(.12,.3),.22,this.randomRange(.70,.92));
-        this.natureInstance(trees,x,y,z,w,h,w,0,this.random()*Math.PI,0,tint);
+        this.plant(this.random()>.44?1:0,x,y,z,h,w);
+        planted++;
         this.natureObstacle(x,y-.4,z,w*.035,h*.74);
       }
     }
@@ -2105,14 +2049,27 @@ export class IslandWorld {
   buildGroundDetails(){
     const n=this.quality==='low'?3500:this.quality==='high'?20000:9500;
     const vertices=[];
-    for(let i=0;i<16;i++){
-      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*(i%4)*.085,z=dz*(i%4)*.085,h=.25+(i%5)*.074,w=.024;
+    for(let i=0;i<19;i++){
+      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*(i%4)*.085,z=dz*(i%4)*.085,h=.26+(i%5)*.068,w=.015;
       vertices.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*.16,h,z+dz*.16);
     }
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
     const grass=this.natureBatch(geo,0xffffff,n);
     this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x84a537,side:THREE.DoubleSide}),this.quality==='low'?800:2000);
+    this.nearGrass.receiveShadow=true;
+    this.nearGrass.material.onBeforeCompile=s=>{
+      s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        float distanceFade=smoothstep(11.,21.,distance(cameraPosition,instanceMatrix[3].xyz));
+        transformed.y*=1.-distanceFade;
+        transformed.x+=position.y*position.y*.22;`);
+    };
     this.nearGrass.frustumCulled=false;this.nearGrass.count=0;
+    this.nearPetals=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.027,0),
+      new THREE.MeshLambertMaterial({color:0xffdb7f}),144);
+    this.nearPetals.frustumCulled=false;this.nearPetals.count=0;
+    this.nearStone=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.074),
+      new THREE.MeshStandardMaterial({color:0x99836b}),308);
+    this.nearStone.frustumCulled=false;this.nearStone.count=0;this.nearStone.receiveShadow=true;
     const bushes=this.natureBatch(new THREE.IcosahedronGeometry(1,1),0xffffff,Math.ceil(n/15));
     for(let i=0,k=0;i<n*5&&k<n;i++){
       const p=this.naturePoint(2,105);if(!p)continue;
@@ -2182,6 +2139,10 @@ export class IslandWorld {
       for(const ids of cells.values()){
         const mesh=new THREE.InstancedMesh(old.geometry,old.material,ids.length);
         ids.forEach((id,i)=>{old.getMatrixAt(id,matrix);mesh.setMatrixAt(i,matrix);if(old.instanceColor){old.getColorAt(id,color);mesh.setColorAt(i,color);}});
+        if(old.userData.far){
+          mesh.userData.near=old.geometry;
+          mesh.userData.far=old.userData.far;
+        }
         mesh.userData.streamNature=true;mesh.castShadow=old.castShadow;mesh.receiveShadow=old.receiveShadow;mesh.computeBoundingSphere();this.scene.add(mesh);
       }
       this.scene.remove(old);old.dispose();
@@ -2223,6 +2184,11 @@ export class IslandWorld {
     const radius=Math.floor(Math.sqrt(mesh.instanceMatrix.count)/2)-1;
     const plots=this.editBuildings.filter(b=>!b.deleted&&Math.hypot(b.x-pos.x,b.z-pos.z)<75);
     let count=0;
+    const {nearPetals,nearStone}=this;
+    for(const layer of [nearPetals,nearStone]){
+      if(!layer.parent)this.scene.add(layer);
+      layer.count=0;
+    }
     const matrix=new THREE.Matrix4();
     for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
       const u=Math.round(cx*10/step)+i,v=Math.round(cz*10/step)+j;
@@ -2232,11 +2198,23 @@ export class IslandWorld {
       if(plots.some(b=>(b.x-x)**2+(b.z-z)**2<b.location.radius**2))continue;
       if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2&&Math.abs(z-f.z)<f.d/2))continue;
       const y=this.renderedHeight(x,z);
-      if(y<3||y>125||this.lakes.some(([a,b,w,d])=>Math.abs(x-a)<w*1.3&&Math.abs(z-b)<d*1.3))continue;
+      if(y<3||y>125||this.streams.some(r=>this.roadProjection(r,x,z).d<38)||this.lakes.some(([a,b,w,d])=>Math.abs(x-a)<w*1.3&&Math.abs(z-b)<d*1.3))continue;
       matrix.makeRotationY(n*6.28).scale(this.dummy.scale.set(1+m,.35+n*.6,1+m)).setPosition(x,y-.05,z);
+      mesh.setColorAt(count,new THREE.Color().setHSL(.15+m*.10,.42,.63+n*.26));
       mesh.setMatrixAt(count++,matrix);
+      if((n>.95||m<.082)&&Math.hypot(pos.x-x,pos.z-z)<14){
+        const flower=m>=.082,layer=flower?nearPetals:nearStone;
+        if(layer.count<layer.instanceMatrix.count){
+          const size=flower?1:.37+n*1.63;
+          matrix.makeRotationY(m*10).scale(this.dummy.scale.set(size,.54*size,size*1.12));
+          matrix.setPosition(x+(flower?.21:0),y+(flower?.25:.014),z);
+          layer.setMatrixAt(layer.count++,matrix);
+        }
+      }
     }
+    nearStone.instanceMatrix.needsUpdate=nearPetals.instanceMatrix.needsUpdate=true;
     mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
   }
   updateStreaming(pos,force=false){
     this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
@@ -2258,6 +2236,11 @@ export class IslandWorld {
       const d=Math.hypot(Math.max(b.min.x-pos.x,0,pos.x-b.max.x),Math.max(b.min.z-pos.z,0,pos.z-b.max.z));
       const range=(e.obj.userData.streamTerrain?Math.max(base,2400):e.obj.userData.streamNature?base*.8:base)+altitude;
       const wanted=!e.deleted&&d<=range+(e.loaded?250:0);
+      const data=e.obj.userData;
+      if(wanted&&data.far){
+        const limit=this.quality==='low'?95:this.quality==='medium'?165:330;
+        e.obj.geometry=d>limit+(e.obj.geometry===data.near?45:0)?data.far:data.near;
+      }
       if(!wanted&&e.loaded){e.obj.removeFromParent();e.loaded=false;}
       else if(wanted&&!e.loaded)pending.push({e,d});
     }
