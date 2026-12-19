@@ -10,12 +10,11 @@ import {daylight,plantShadeTrees} from './scenery.js';
 import {housePlan,buildExterior,doorPanel,pavements} from './housing.js';
 import {routes} from './routes.js';
 
-import {sites, crossings, villages, riverSegments} from './atlas.js';
+import {HALF_SIZE,sites, crossings, villages, riverSegments} from './atlas.js';
 import * as THREE from 'three';
 
 // Transform V39 geographic anchors uniformly. Local dimensions stay in metres.
 const SCALE = 0.27;
-const HALF_SIZE = 4000;
 const peaks = [
   [-1450,-6100,1150,950,540], [-1000,-4100,1100,950,780],
   [1600,-4050,1250,950,920], [3600,-2400,900,800,360],

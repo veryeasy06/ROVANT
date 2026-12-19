@@ -1,4 +1,5 @@
 // Fixed map coordinates in metres. North is negative Z.
+export const HALF_SIZE=4000;
 export const sites = [
   ["airport", 2750, -2180, 650, 180],
   ["port", -3140, -1030, 200, 160],
