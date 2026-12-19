@@ -98,3 +98,8 @@
 عمل نموذج GLB مستقل للشخصية مع خمسة مقاطع مدمجة في AnimationMixer. أصلحت امتداد أصابع القفاز بعد مراجعة الخلف والجانب، وأعدت التصوير. نجح جرد أوفلاين 49 ملفاً. الزحف وتصويب اليدين تقريبيان ولا يوجد IK. التالي تفاصيل الحي.
 
 الملفات: avatar.js player.js main.js enemies.js vendor/utils/BufferGeometryUtils.js vendor/utils/SkeletonUtils.js vendor/loaders/GLTFLoader.js models/scout.glb offline.js ASSETS_LICENSES.md tests/offline-assets.mjs tests/visual/gameplay.py
+
+## V43.05 | Equip urban plots, open crossings and walkable street edges
+فحص الدوار والطريق والغرفة. اجتازت الجسور والبيوت والسيارات اختبارات Node. ضيّقت الأرصفة بعد ملاحظة عجلة على الحافة وسأعيد الاختبار. حافظت على أماكن الوقوف. التالي الإضاءة.
+
+الملفات: housing.js world.js

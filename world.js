@@ -7,7 +7,7 @@ import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
 import {sunRig} from './lighting.js';
 import {daylight,plantShadeTrees} from './scenery.js';
-import {housePlan,buildExterior,doorPanel} from './housing.js';
+import {housePlan,buildExterior,doorPanel,pavements} from './housing.js';
 import {routes} from './routes.js';
 
 import {sites, crossings, villages, riverSegments} from './atlas.js';
@@ -497,6 +497,7 @@ export class IslandWorld {
     };
     for(const c of this.settlements){
       if(!c.urban)continue;
+      pavements(this,c,group,steel,timber,stripe);
       for(let i=-5;i<=5;i++)for(const side of [-1,1])for(const across of [true,false]){
         if(!i)continue;
         const tree=Math.abs(i)%2===0;
@@ -2210,7 +2211,7 @@ export class IslandWorld {
       const u=Math.round(cx*6/step)+i,v=Math.round(cz*6/step)+j;
       const n=this.terrainNoise(u,v,52),m=this.terrainNoise(u,v,132);
       const x=(u+n)*step,z=(v+m)*step;
-      if(this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+.7))continue;
+      if(this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+(r.style==='modern'?2.22:.7)))continue;
       if(plots.some(b=>(b.x-x)**2+(b.z-z)**2<b.location.radius**2))continue;
       if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2&&Math.abs(z-f.z)<f.d/2))continue;
       const y=this.renderedHeight(x,z);

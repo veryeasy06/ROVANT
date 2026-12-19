@@ -50,6 +50,39 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
     part(x,top+.08,z,.9,.16,.94,dark);
     for(const side of [-1,1])part(x+.19*side,top+.27,z,.21,.25,.29,stone);
   };
+  // Fixed to the editable plot. Keep both halves of the entry clear.
+  const hand=plan%2?1:-1;
+  part(hand*1.88,1.16,D+.18,.44,.33,.23,accent);
+  part(hand*1.88,1.223,D+.306,.32,.029,.038,dark);
+  part(hand*1.88,1.35,D+.18,.49,.043,.256,dark);
+  if(kind!=='lodge'&&kind!=='gable'){
+    const z=-D+.96,top=H-.68;
+    part(W+.23,top,z,.47,.72,1.29,trim);
+    for(let k=-3;k<=3;k++)part(W+.478,top+k*.076,z,.025,.039,1.05,dark);
+    part(W+.108,top-.44,z+.67,.074,1.36,.078,dark);
+  }
+  if(kind==='terrace'){
+    const tank=new THREE.Mesh(new THREE.CylinderGeometry(.71,.74,1.42,20),dark);
+    tank.position.set(-W*.53,high+.71,-D*.64);
+    tank.castShadow=tank.receiveShadow=true;
+    group.add(tank);
+    for(const y of [.21,1.21,1.43]){
+      const rim=new THREE.Mesh(new THREE.CylinderGeometry(.76,.76,.066,20),trim);
+      rim.position.set(tank.position.x,high+y,tank.position.z);group.add(rim);
+    }
+  }
+  if(kind==='lodge'||kind==='courtyard'||kind==='gable'){
+    const fence=kind==='lodge'?wood:kind==='gable'?dark:stone;
+    for(const side of [-1,1]){
+      part(side*(W-1.27),.22,D+1,2.45,.43,.46,stone);
+      part(side*(W-1.27),.46,D+1,2.21,.19,.36,green);
+      for(let j=0;j<6;j++)part(side*(W-.14-j*.45),.438,D+1.28,.088,.88,.085,fence);
+      part(side*(W-1.27),.735,D+1.28,2.46,.094,.093,fence);
+    }
+  }else{
+    part(-hand*(W-.6),.448,D+.614,.59,.894,.56,green);
+    part(-hand*(W-.6),.92,D+.614,.66,.12,.632,dark);
+  }
   part(0,H+.10,0,width+.54,.22,depth+.54,dark);
   for(const side of [-1,1]){
     const pillar=kind==='lodge'?wood:kind==='town'?stone:trim;
@@ -199,4 +232,66 @@ export function doorPanel(sign){
   }
   geometry.setIndex(indices);
   return geometry;
+}
+
+// Urban axes use 12 m roads. Keep the crosswalk clear and feed the raised
+// walking surface into the same spatial index as thresholds and runways.
+export function pavements(w,c,group,steel,timber,stripe){
+  const paving=new THREE.MeshStandardMaterial({color:0xa9a597});
+  const curb=new THREE.MeshStandardMaterial({color:0xd2c9b1});
+  const foliage=new THREE.MeshStandardMaterial({color:0x6a803b});
+  for(const across of [false,true])for(const side of [-1,1]){
+    const at=(u,v)=>[c.x+(across?u:side*v),c.z+(across?side*v:u)];
+    const add=(u,v,y,l,d,h,m)=>{
+      const [x,z]=at(u,v);
+      return w.createBuildingPart(group,x,y,z,across?l:d,h,across?d:l,m);
+    };
+    for(let i=-39;i<39;i++){
+      const u=3*i+1.5,[x,z]=at(u,7.04);
+      if(Math.abs(u)<16||w.isNearRoad(x,z,.86)||w.isNearBuildings(x,z,1))continue;
+      const y=w.renderedHeight(x,z);
+      if(Math.abs(y-w.renderedHeight(...at(u+1.5,7.17)))>.09||Math.abs(y-w.renderedHeight(...at(u-1.5,7.17)))>.09)continue;
+      add(u,7.04,y+.122,2.98,1.63,.378,paving);
+      add(u,6.108,y+.161,2.984,.224,.318,i%4===0?steel:curb);
+      w.floors.push({x,z,w:across?3:1.86,d:across?1.86:3,r:0,y:y+.311});
+      if(i%9===0){
+        add(u,7.66,y+.317,.62,.25,.015,steel);
+        for(let k=-2;k<=2;k++)add(u+k*.114,7.66,y+.33,.028,.245,.02,paving);
+      }
+      if(Math.abs(u)<19||Math.abs(u)>112||w.quality==='low')continue;
+      if(i%8===0&&side<0){
+        const [a,b]=at(u,9.2);
+        if(w.isNearBuildings(a,b,2)||w.isNearRoad(a,b,1))continue;
+        const base=w.renderedHeight(a,b);
+        add(u,9.2,base+.25,2.34,.78,.51,timber);
+        for(let k=-2;k<=2;k++)add(u+k*.41,9.2,base+.54,.43,.64,.3+.14*Math.cos(k*2),foliage);
+      }
+      if(i%2===0&&side>0&&Math.abs(u)>30&&Math.abs(u)<59){
+        add(u,5.14,y+.246,.096,1.44,.016,stripe);
+      }
+    }
+    if(across||side>0)continue;
+    for(const sign of [-1,1]){
+      let prev;
+      for(const u of [28,61,94]){
+        const a=u*sign,[x,z]=at(a,9.1);
+        if(w.isNearRoad(x,z,1)||w.isNearBuildings(x,z,3))continue;
+        const y=w.renderedHeight(x,z);
+        add(a,9.1,y+4.4,.21,.21,8.8,timber);
+        add(a,9.1,y+8.35,.17,1.87,.14,steel);
+        w.natureObstacle(x,y,z,.13,8.8);
+        for(const v of [8.39,9.81]){
+          add(a,v,y+8.51,.13,.13,.24,curb);
+          if(!prev)continue;
+          const line=t=>new THREE.Vector3(x,THREE.MathUtils.lerp(prev.y,y,t)+8.58-3.25*t*(1-t),THREE.MathUtils.lerp(prev.z,z,t));
+          for(let j=0;j<7;j++){
+            const p=line(j/7),q=line((j+1)/7);
+            const bar=add((p.z+q.z)/2-c.z,v,(p.y+q.y)/2,p.distanceTo(q),.038,.038,steel);
+            bar.rotation.x=-Math.atan2(q.y-p.y,q.z-p.z);
+          }
+        }
+        prev={z,y};
+      }
+    }
+  }
 }
