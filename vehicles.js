@@ -11,6 +11,13 @@ const models=[
   ['Nomad',4.1,1.82,2.1,0,0x806d54,24,.52]
 ];
 
+// The parking search and moving suspension must sample the same wheelbase.
+function wheelContact(world,x,z,s,c,L){
+  const wheel=(u,v)=>world.getTerrainHeight(x+c*u+s*v,z-s*u+c*v);
+  const a=wheel(-.94,-L/2),b=wheel(-.94,L/2),d=wheel(.94,-L/2),e=wheel(.94,L/2);
+  return {heights:[a,b,d,e],grade:(a+d-b-e)/(2*L),bank:(d+e-a-b)/3.76,y:(a+b+d+e)/4};
+}
+
 export function spawnFleet(scene,world){
   const fleet=[];
   let seed=413;
@@ -37,7 +44,20 @@ export function spawnFleet(scene,world){
             .some(o=>!o.rayOnly&&o.maxY>y+.24&&o.minY<y+1.6&&world.colliderDistance(o,px,pz)<1.6);
       });
       if(!clear)continue;
+      const s=Math.sin(heading),cos=Math.cos(heading),L=models[id][1]*.63;
+      const contact=wheelContact(world,x,z,s,cos,L);
+      const safeStart=[0,.5,1,1.5,2,2.5,3,4].every(t=>{
+        const px=x-t*s,pz=z-t*cos;
+        const {grade,bank,y}=wheelContact(world,px,pz,s,cos,L);
+        return Math.hypot(grade,bank)<Math.min(.24,models[id][7])&&
+          !world.playerBlocked(px,pz,y,1,1.6,.24);
+      });
+      if(!safeStart)continue;
       const car=new RoyalVehicle(scene,world,x,z,id);
+      car.position.y=car.mesh.position.y=contact.y;
+      car.mesh.rotation.order='YXZ';
+      car.mesh.rotation.x=Math.atan(contact.grade);
+      car.mesh.rotation.z=Math.atan(contact.bank);
       car.yaw=heading;car.mesh.rotation.y=car.yaw;
       car.zone=i;fleet.push(car);left--;
     }
@@ -141,12 +161,7 @@ export class RoyalVehicle {
     this.yaw+=this.speed*dt*Math.tan(this.steer)/(L+.012*this.speed**2);
     const s=Math.sin(this.yaw),c=Math.cos(this.yaw),pos=this.position;
     const x=pos.x-s*this.speed*dt,z=pos.z-c*this.speed*dt;
-    const heights=this.wheels.map(({side,axle})=>{
-      const u=.94*side,v=axle*L/2;
-      return this.world.getTerrainHeight(x+c*u+s*v,z-s*u+c*v);
-    });
-    const [a,b,d,e]=heights,grade=(a+d-b-e)/(2*L),bank=(d+e-a-b)/3.76;
-    const y=(a+b+d+e)/4;
+    const {heights,grade,bank,y}=wheelContact(this.world,x,z,s,c,L);
     const blocked=[-L/2,0,L/2].some(v=>this.world.playerBlocked(x+s*v,z+c*v,y,1,1.6,.24,pos.x+s*v,pos.z+c*v));
     if(blocked||y<.2||Math.abs(y-pos.y)>1.15||Math.hypot(grade,bank)>this.model[7]){
       this.speed=0;

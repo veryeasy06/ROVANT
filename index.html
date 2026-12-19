@@ -10,39 +10,6 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css" />
 
-  <style>
-    /* تصغير أشرطة الصحة والدرع */
-    .bars-container {
-      width: 170px !important;
-      max-width: 35vw !important;
-      gap: 4px !important;
-    }
-
-    .bar-row {
-      height: 13px !important;
-      gap: 5px !important;
-    }
-
-    .bar-track {
-      height: 8px !important;
-    }
-
-    .bar-icon {
-      font-size: 12px !important;
-    }
-
-    .bar-num {
-      font-size: 10px !important;
-    }
-
-    @media (max-width: 700px) and (orientation: landscape) {
-      .bars-container {
-        width: 145px !important;
-        max-width: 30vw !important;
-      }
-    }
-  </style>
-
   <script>
     window.__GAME_BOOTED__ = false;
     window.__GAME_ERRORS__ = [];
@@ -214,21 +181,23 @@
         <button class="close-modal" data-close="modal-howto">✕</button>
       </div>
       <ul class="howto-list">
-        <li><strong>الهدف:</strong> كن آخر الناجين من بين 36 مقاتلاً على الجزيرة.</li>
-        <li><strong>الحركة والكاميرا:</strong> استخدم عصا التحكم يسار الشاشة للتحرك، واسحب في أي مكان على الشاشة لتدوير الكاميرا والتصويب. (يدعم أيضاً لوحة المفاتيح WASD والماوس).</li>
-        <li><strong>الغنائم والصناديق:</strong> ادخل البيوت بزر G واقترب من المعدات واضغط زر <em>جمع الغنائم</em> للحصول على أسلحة أقوى ودروع وعلاج.</li>
-        <li><strong>المنطقة الآمنة:</strong> راقب الخريطة المصغرة؛ ابقَ داخل الدائرة الزرقاء لتجنب الضرر التدريجي.</li>
-        <li><strong>المركبة:</strong> ابحث عن السيارة الملكية السوداء والذهبية واقترب منها لقيادتها بسرعة.</li>
+        <li>واجه ٣٥ مقاتلًا وابقَ داخل الدائرة الزرقاء حتى تكون آخر الناجين.</li>
+        <li>على الهاتف حرّك العصا واسحب لتدوير الكاميرا. يمكنك ترتيب الأزرار من إعدادات التحكم.</li>
+        <li>اضغط على الخريطة المصغرة أو زر M لتحديد وجهتك. يتوقف اللعب أثناء فتح الخريطة.</li>
+        <li>تحرّك بأزرار WASD واركض مع Shift. استخدم المسافة للقفز و C للانحناء و V لتبديل المنظور.</li>
+        <li>ابحث عن الغنائم داخل البيوت. اضغط G للباب و F للجمع و H للعلاج. ينكسر الباب بعد ست إصابات.</li>
+        <li>صوّب بزر الفأرة الأيمن وأطلق بالأيسر. استخدم R للتلقيم و Q لتبديل السلاح.</li>
+        <li>ابحث عن المركبات قرب الطرق واضغط E للركوب أو النزول.</li>
       </ul>
     </div>
   </div>
 
   <div id="battle-hud" class="hidden">
     <div class="hud-top">
-      <div class="minimap-wrapper">
+      <button id="open-atlas" class="minimap-wrapper" title="خريطة الجزر (M)" aria-label="خريطة الجزر">
         <canvas id="minimap-canvas" width="130" height="130"></canvas>
-        <div id="zone-timer-badge" class="zone-badge">المنطقة: 01:00</div>
-      </div>
+        <span id="zone-timer-badge" class="zone-badge">المنطقة 01:30</span>
+      </button>
 
       <div class="match-stats-bar">
         <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">36</strong></div>
@@ -313,6 +282,19 @@
       </div>
     </div>
   </div>
+
+  <dialog id="atlas" aria-label="خريطة الجزر">
+    <canvas id="atlas-canvas" width="1440" height="1440"></canvas>
+    <form method="dialog">
+      <small>ROVANT &nbsp; / &nbsp; 8 × 8 KM</small>
+      <h2>خريطة الجزر</h2>
+      <p>كل مربّع يساوي كيلومترًا واحدًا في كل اتجاه.</p>
+      <p><span>●</span> موقعك &nbsp; <b>●</b> وجهتك</p>
+      <output id="atlas-distance"></output>
+      <button type="button" id="clear-pin">مسح العلامة</button>
+      <button id="atlas-close">متابعة اللعب</button>
+    </form>
+  </dialog>
 
   <div id="pause-menu" class="modal hidden">
     <div class="modal-card center-card">

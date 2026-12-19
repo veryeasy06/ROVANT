@@ -1,6 +1,6 @@
 
 import * as THREE from 'three';
-import { CHARACTERS, buildCharacterRig } from './player.js';
+import { CHARACTERS, buildCharacterRig, poseCharacter } from './player.js';
 import { WEAPON_CATALOG, createWeaponMesh } from './weapons.js';
 
 const BOT_NAMES = [
@@ -537,15 +537,8 @@ export class EnemyManager {
 
       bot.animTime += dt * (bot.home?6:8);
 
-      const swing = moveDir.lengthSq() > 0.01
-        ? Math.sin(bot.animTime) * 0.45
-        : 0;
-
-      bot.rig.leftLeg.rotation.x = swing;
-      bot.rig.rightLeg.rotation.x = -swing;
-      bot.rig.leftArm.rotation.x=-swing*.65;
-      bot.rig.torso.rotation.y=swing*.22;
-      bot.rig.headGroup.position.y=1.78+Math.abs(swing)*.055;
+      bot.stride=THREE.MathUtils.damp(bot.stride||0,moveDir.lengthSq()>.01?1:0,12,dt);
+      if(bot.rig.root.visible)poseCharacter(bot.rig,bot.animTime,bot.stride,false,0,false);
     }
   }
 }

@@ -1,10 +1,16 @@
 // Cache this release as a unit. Network-first avoids stale development previews.
-const cacheName='rovant-v41-01';
+const prefix='rovant-41:'+self.registration.scope+':';
+const cacheName=prefix+'03';
 const files=['./','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
   ...'preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files))));
-self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const key of await caches.keys()){
+    if(key!==cacheName&&key.startsWith(prefix))await caches.delete(key);
+  }
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||!urls.has(event.request.url))return;
   event.respondWith(fetch(event.request).catch(()=>caches.open(cacheName).then(c=>c.match(event.request))));

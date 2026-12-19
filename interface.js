@@ -325,6 +325,99 @@ export class UIController {
     this.drawMinimap(player, bots, safeZone, vehicle);
   }
 
+  // The overview and the radar share the same projection and cached terrain.
+  openAtlas(player,zone){
+    if(!this.mapImage)return false;
+    const dialog=document.getElementById('atlas');
+    const canvas=document.getElementById('atlas-canvas');
+    const ctx=canvas.getContext('2d');
+    const unit=canvas.width/8000;
+    const pixel=x=>canvas.width/2+x*unit;
+    const dot=(x,z,r,fill,line)=>{
+      ctx.beginPath();
+      ctx.arc(pixel(x),pixel(z),r,0,Math.PI*2);
+      if(fill){ctx.fillStyle=fill;ctx.fill();}
+      if(line){ctx.lineWidth=4;ctx.strokeStyle=line;ctx.stroke();}
+    };
+    const draw=()=>{
+      ctx.fillStyle='#103347';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(this.mapImage,0,0,canvas.width,canvas.height);
+      // Shade the overview from the authored height field. Compute only on first open.
+      if(!this.relief){
+        const n=184,relief=document.createElement('canvas');
+        relief.width=relief.height=n;
+        const pen=relief.getContext('2d');
+        const image=pen.createImageData(n,n);
+        const heights=new Float32Array(n*n);
+        for(let i=0;i<n*n;i++){
+          const x=(i%n+.5)*8000/n-4000,z=(Math.floor(i/n)+.5)*8000/n-4000;
+          const h=heights[i]=this.mapWorld.baseLandHeight(x,z);
+          if(h<0)continue;
+          const slope=h-.5*(heights[i-1]+heights[i-n]);
+          const snow=100*Math.min(1,Math.max(0,(h-95)/110));
+          const light=Math.min(65,Math.max(-60,3.6*slope));
+          image.data.set([61+snow+light,107+.64*snow+light,64+snow+light,h>38?222:116],4*i);
+        }
+        pen.putImageData(image,0,0);
+        this.relief=relief;
+      }
+      ctx.drawImage(this.relief,0,0,canvas.width,canvas.height);
+      for(const r of this.mapWorld.roads){
+        ctx.strokeStyle=r.bridge?'#f7ca77':'#e2d2a488';
+        ctx.lineWidth=r.bridge?6:3;
+        ctx.beginPath();ctx.moveTo(pixel(r.ax),pixel(r.az));
+        ctx.lineTo(pixel(r.ax+r.dx*r.len),pixel(r.az+r.dz*r.len));ctx.stroke();
+      }
+      ctx.strokeStyle='#c6ebff33';
+      ctx.lineWidth=2;
+      for(let n=1;n<8;n++){
+        const a=n*1000*unit;
+        ctx.beginPath();ctx.moveTo(a,0);ctx.lineTo(a,canvas.height);
+        ctx.moveTo(0,a);ctx.lineTo(canvas.width,a);ctx.stroke();
+      }
+      dot(zone.center.x,zone.center.y,zone.radius*unit,null,'#63c9ff');
+      ctx.textAlign='center';
+      ctx.lineJoin='round';
+      const label=(text,x,z,urban)=>{
+        const size=urban?44:36;
+        ctx.font='bold '+size+'px system-ui';
+        ctx.lineWidth=9;ctx.strokeStyle='#07141e';
+        ctx.fillStyle=urban?'#ffe197':'#f6f3eb';
+        ctx.strokeText(text,pixel(x),pixel(z)-20);
+        ctx.fillText(text,pixel(x),pixel(z)-20);
+      };
+      const names={port:['الميناء الشمالي','الميناء الجنوبي'],resort:['منتجع الخليج','منتجع البحيرة'],
+        industry:['المنطقة الصناعية'],airport:['المطار الدولي'],military:['القاعدة العسكرية'],power:['محطة الطاقة']};
+      for(const f of this.mapWorld.facilities){
+        const text=names[f.type]?.shift();
+        if(!text)continue;
+        dot(f.x,f.z,8,'#ece6d3','#132232');
+        label(text,f.x,f.z+(f.type==='power'?340:0),false);
+      }
+      const places=['المدينة الكبرى','المدينة الساحلية','قرية الوادي','قرية الجبل','قرية النهر','قرية الريف','المزارع الكبرى','قرية السهل'];
+      this.mapWorld.settlements.forEach((v,i)=>{
+        dot(v.x,v.z,v.urban?13:7,'#e3b55f','#182327');
+        if(places[i])label(places[i],v.x,v.z,v.urban);
+      });
+      dot(player.position.x,player.position.z,15,'#5be9ff','#071a2e');
+      if(this.pin){
+        dot(this.pin.x,this.pin.z,17,'#fd6d50','#fff');
+        const distance=Math.round(Math.hypot(this.pin.x-player.position.x,this.pin.z-player.position.z));
+        document.getElementById('atlas-distance').textContent='تبعد العلامة '+distance+' م';
+      }else document.getElementById('atlas-distance').textContent='اختر وجهتك على الخريطة';
+    };
+    canvas.onclick=e=>{
+      const r=canvas.getBoundingClientRect();
+      this.pin={x:8000*((e.clientX-r.left)/r.width-.5),z:8000*((e.clientY-r.top)/r.height-.5)};
+      draw();
+    };
+    document.getElementById('clear-pin').onclick=()=>{this.pin=null;draw();};
+    draw();
+    dialog.showModal();
+    return true;
+  }
+
   drawMinimap(player, bots, safeZone, vehicle) {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
@@ -333,7 +426,7 @@ export class UIController {
     const scale=w/520;
     const px=player.position.x,pz=player.position.z;
     if(this.mapWorld!==world||this.mapRevision!==world.houseRevision){
-      this.mapWorld=world;this.mapRevision=world.houseRevision;
+      this.mapWorld=world;this.mapRevision=world.houseRevision;this.relief=null;
       const map=document.createElement('canvas');
       map.width=map.height=2048;
       const pen=map.getContext('2d');
@@ -342,7 +435,10 @@ export class UIController {
       for(const polygon of world.outlines){
         pen.beginPath();
         for(const [x,z] of polygon)pen.lineTo(x,z);
-        pen.closePath();pen.fill();
+        pen.closePath();
+        pen.strokeStyle='#2d777e';pen.lineWidth=55;pen.stroke();
+        pen.strokeStyle='#cbb581';pen.lineWidth=22;pen.stroke();
+        pen.fill();
       }
       pen.fillStyle='#153a50';
       for(const [x,z,rx,rz] of world.lakes){
@@ -393,6 +489,18 @@ export class UIController {
 
     // اللاعب
     ctx.restore();
+    if(this.pin){
+      const dx=this.pin.x-px,dz=this.pin.z-pz;
+      const factor=Math.min(scale,(w/2-12)/Math.max(1,Math.abs(dx)),(h/2-29)/Math.max(1,Math.abs(dz)));
+      const x=w/2+factor*dx,y=h/2+factor*dz;
+      ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);
+      ctx.fillStyle='#fd6d50';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';
+      const offset=Math.min(w-23,Math.max(23,x));
+      const distance=Math.round(Math.hypot(dx,dz))+' م';
+      ctx.strokeStyle='#0b1522';ctx.lineWidth=3;ctx.strokeText(distance,offset,y-8);
+      ctx.fillText(distance,offset,y-8);
+    }
     const markerX=w/2,markerZ=h/2;
     ctx.fillStyle = '#ffe07d';
     ctx.beginPath();

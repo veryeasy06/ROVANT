@@ -918,124 +918,39 @@ html, body {
   }
 }
 
-/* تصغير الدم والدرع */
-.hud-status-bottom .bars-container {
-  width: 125px !important;
-  max-width: 125px !important;
-  padding: 3px 5px !important;
-  gap: 2px !important;
+/* Keep the dock readable without scaling down the touch targets. */
+.hud-status-bottom {width:min(280px,40vw);gap:4px;bottom:8px}
+.hud-status-bottom .bars-container {width:76%;padding:4px 9px;gap:2px;border-radius:8px}
+.hud-status-bottom .bar-row {height:10px;gap:4px}
+.hud-status-bottom .bar-track {height:5px}
+.hud-status-bottom .bar-icon {font-size:10px;width:12px}
+.hud-status-bottom .bar-num {font:700 10px system-ui;min-width:20px}
+.weapons-dock .consumable-btn {width:40px;height:40px;padding:0;font-size:14px}
+#touch-controls>.consumable-btn,#touch-controls>.context-btn {pointer-events:auto}
+.weapon-slot {min-height:40px;line-height:1.1}
+.weapon-slot strong {font:700 11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weapon-slot small {font:600 11px system-ui;direction:ltr;display:block}
+@media(max-height:430px){
+  .hud-top {padding:8px 12px}
+  .hud-top .stat-pill {min-width:50px;padding:4px 8px}
+  .stat-pill strong {font-size:14px}
+  .minimap-wrapper canvas {width:100px;height:100px}
+  .hud-status-bottom {width:min(245px,38vw)}
+  .weapons-dock .consumable-btn {width:36px;height:36px}
+  .weapon-slot {min-height:36px}
+}
+@media(max-width:675px) and (orientation:landscape){
+  .hud-status-bottom {left:45%}
+  .pos-camera {right:142px}
+  .joystick-zone {left:8px}
+}
+@media(pointer:fine) and (hover:hover){
+  .joystick-zone,.action-buttons {visibility:hidden}
+  .joystick-zone,.action-buttons .touch-btn {pointer-events:none}
 }
 
-.hud-status-bottom .bar-row {
-  height: 8px !important;
-  gap: 3px !important;
-}
-
-.hud-status-bottom .bar-track {
-  height: 4px !important;
-}
-
-.hud-status-bottom .bar-icon {
-  font-size: 9px !important;
-  width: 11px !important;
-}
-
-.hud-status-bottom .bar-num {
-  font-size: 8px !important;
-  min-width: 16px !important;
-}
-
-/* تصغير مكان الأسلحة والدواء والحقيبة */
-#battle-hud .hud-status-bottom .weapons-dock {
-  width: 195px !important;
-  max-width: 50vw !important;
-  gap: 2px !important;
-  margin-top: 2px !important;
-  align-items: center !important;
-  transform: scale(0.75) !important;
-  transform-origin: center top !important;
-}
-
-#battle-hud .hud-status-bottom .weapon-slot {
-  min-width: 0 !important;
-  flex: 1 1 0 !important;
-  padding: 2px 3px !important;
-  border-radius: 5px !important;
-  min-height: 25px !important;
-}
-
-#battle-hud .hud-status-bottom .weapon-slot strong {
-  font-size: 8px !important;
-  line-height: 1.1 !important;
-}
-
-#battle-hud .hud-status-bottom .weapon-slot small {
-  font-size: 7px !important;
-  line-height: 1.1 !important;
-}
-
-#battle-hud .hud-status-bottom .weapon-slot .slot-num {
-  font-size: 6px !important;
-  top: 1px !important;
-  left: 2px !important;
-}
-
-#battle-hud .hud-status-bottom .weapons-dock .consumable-btn {
-  flex: 0 0 25px !important;
-  width: 25px !important;
-  min-width: 25px !important;
-  max-width: 25px !important;
-  height: 25px !important;
-  min-height: 25px !important;
-  padding: 0 !important;
-  border-radius: 5px !important;
-  font-size: 9px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 1px !important;
-}
-
-#hud-medkits {
-  font-size: 7px !important;
-}
-
-/* حجم إضافي للشاشات الأفقية الصغيرة */
-@media (max-width: 700px) and (orientation: landscape) {
-  #battle-hud .hud-status-bottom .weapons-dock {
-    width: 175px !important;
-    max-width: 45vw !important;
-    transform: scale(0.7) !important;
-    gap: 2px !important;
-  }
-
-  #battle-hud .hud-status-bottom .weapon-slot {
-    padding: 2px !important;
-    min-height: 23px !important;
-  }
-
-  #battle-hud .hud-status-bottom .weapon-slot strong {
-    font-size: 7px !important;
-  }
-
-  #battle-hud .hud-status-bottom .weapon-slot small {
-    font-size: 6px !important;
-  }
-
-  #battle-hud .hud-status-bottom .weapons-dock .consumable-btn {
-    flex-basis: 23px !important;
-    width: 23px !important;
-    min-width: 23px !important;
-    max-width: 23px !important;
-    height: 23px !important;
-    min-height: 23px !important;
-    font-size: 8px !important;
-  }
-}
-
-/* Archipelago season */
 #main-menu,#loading-screen {
-  background:linear-gradient(180deg,#060c18a8,transparent 24%,transparent 58%,#050a13ee),url(rovant.png) center/cover no-repeat #101726;
+  background:linear-gradient(180deg,#060c18a8,transparent 24%,transparent 58%,#050a13ee),url(rovant.png) center top/cover no-repeat #101726;
   padding:clamp(12px,3vh,38px) clamp(14px,3vw,60px);
 }
 #main-menu {isolation:isolate}
@@ -1125,3 +1040,22 @@ html, body {
 @keyframes win-fall {to{transform:translate(4vw,108vh) rotateZ(670deg) rotateX(900deg)}}
 @keyframes win-in {from{opacity:0;transform:translateY(-18px)}}
 @media(prefers-reduced-motion:reduce){#victory i{display:none}}
+
+#open-atlas {pointer-events:auto;cursor:zoom-in;align-self:flex-start}
+#atlas {margin:auto;color:#f4eddc;background:#0d1926;border:1px solid #c59f64;border-radius:12px;overflow:auto}
+#atlas[open] {display:flex;align-items:center;max-width:98vw;max-height:98dvh}
+#atlas::backdrop {background:#040c17e8}
+#atlas-canvas {width:min(92dvh,67vw);height:auto;cursor:crosshair}
+#atlas form {padding:14px;display:grid;gap:12px;width:min(29vw,260px);font:14px system-ui}
+#atlas small,#atlas output {color:#ffdc92}
+#atlas p {color:#d5deeb}
+#atlas span {color:#5be9ff}
+#atlas b {color:#fd6d50}
+#atlas button {cursor:pointer;padding:9px;border-radius:5px;border:1px solid #ac905c;background:#202e40;color:white;font:bold 14px system-ui}
+#atlas #atlas-close {background:#f4c872;color:#0a1627}
+@media(orientation:portrait){
+  #atlas[open] {flex-direction:column}
+  #atlas-canvas {width:min(94vw,60dvh)}
+  #atlas form {width:90vw;gap:6px}
+}
+@media(max-height:375px){#atlas form {font-size:12px;gap:6px}}

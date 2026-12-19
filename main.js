@@ -153,6 +153,22 @@ class ROVANTGame {
     for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['خروج F8',()=>this.adminKey('F8')]]){
       const b=document.createElement('button');b.textContent=label;b.dataset.adminAction=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
     }
+    const atlas=document.getElementById('atlas');
+    document.getElementById('open-atlas').onclick=()=>{
+      if(this.mode!=='battle'||this.paused||this.editor.active||this.winUntil)return;
+      if(!this.ui.openAtlas(this.player,this.safeZone))return;
+      if(document.pointerLockElement)document.exitPointerLock();
+      this.keys={};
+      this.isFiring=false;
+      this.moveInput={x:0,y:0};
+      this.paused=true;
+    };
+    atlas.onclose=()=>{
+      this.paused=false;
+      document.getElementById('atlas-canvas').onclick=null;
+      document.getElementById('clear-pin').onclick=null;
+      document.getElementById('open-atlas').blur();
+    };
     this.doorButton=document.getElementById('btn-door');
     this.doorButton.onclick=()=>{
       const gate=this.world?.nearestDoor;
@@ -335,6 +351,7 @@ class ROVANTGame {
 
     this.clearScene();
 
+    this.ui.pin=null;
     this.ui.mapImage=null;this.ui.mapWorld=null;
     this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
     this.scene.background=new THREE.Color(0x172438);
@@ -355,7 +372,8 @@ class ROVANTGame {
     this.lobbyRig.root.rotation.y = Math.PI + 0.25;
     this.scene.add(this.lobbyRig.root);
 
-    const ped = new THREE.Mesh(
+    if(this.lobbyPedestal?.parent)return;
+    const ped = this.lobbyPedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(1.5, 1.8, 0.25, 24),
       new THREE.MeshStandardMaterial({
         color: 0x18181b,
@@ -371,7 +389,9 @@ class ROVANTGame {
     this.camera.lookAt(0, y + 1.25, 6);
   }
 
-  startBattle() {
+  async startBattle() {
+    if (this.mode === 'loading') return;
+    this.mode = 'loading';
     this.resetAdmin();
     if (window.lockGameLandscape) {
       window.lockGameLandscape();
@@ -380,17 +400,29 @@ class ROVANTGame {
     this.clearFirstPersonRig();
     this.sound.init();
     const loading=document.getElementById('loading-screen');
-    loading.querySelector('.subtitle').textContent='جارٍ تجهيز الجزر والمركبات…';
+    const fill=document.getElementById('loading-fill');
+    const title=loading.querySelector('.subtitle');
     loading.classList.remove('hidden');
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      try{this.prepareBattle();loading.classList.add('hidden');}
-      catch(err){loading.querySelector('.subtitle').textContent='تعذّر بدء الجولة. أعد تحميل الصفحة.';throw err;}
-    }));
+    try {
+      for (const [percent,text] of this.battleStages()) {
+        title.textContent=text+'…';
+        fill.style.width=percent+'%';
+        // Give the browser a paint before each heavy phase.
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      }
+      loading.classList.add('hidden');
+    } catch(err) {
+      title.textContent='تعذّر بدء الجولة. أعد تحميل الصفحة.';
+      throw err;
+    }
   }
 
   prepareBattle(){
+    for (const _ of this.battleStages()) { /* synchronous simulation */ }
+  }
 
-    this.mode = 'battle';
+  *battleStages(){
+    yield [1,'بدء الجولة'];
     document.body.classList.remove('scoped');
     this.paused = false;
     this.matchTime = 0;
@@ -402,14 +434,20 @@ class ROVANTGame {
 
     document.getElementById('main-menu').classList.add('hidden');
     document.getElementById('end-screen').classList.add('hidden');
-    document.getElementById('battle-hud').classList.remove('hidden');
     document.getElementById('kill-feed').innerHTML = '';
 
     this.clearScene();
 
-    this.world = new IslandWorld(this.scene, this.quality);
+    this.ui.pin=null;
+    this.ui.mapImage=null;
+    this.ui.mapWorld=null;
+    this.fleet=[];
+    this.vehicle=this.lootManager=this.enemyManager=this.safeZone=this.player=null;
+    this.world = new IslandWorld(this.scene, this.quality, true);
+    yield* this.world.buildStages();
+    yield [90,'تجهيز اللاعبين والمركبات'];
     this.editor.restore();
-    this.world.updateStreaming({x:0,y:0,z:0},true);
+    this.world.updateStreaming({x:0,y:0,z:24},true);
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
@@ -422,17 +460,23 @@ class ROVANTGame {
 
     this.player.position.set(
       0,
-      this.world.getTerrainHeight(0, 9),
-      9
+      this.world.getTerrainHeight(0, 24)+.22,
+      24
     );
 
+    this.player.rig.root.position.copy(this.player.position);
     this.fleet=spawnFleet(this.scene,this.world);
     if(!this.fleet.length)this.fleet.push(new RoyalVehicle(this.scene,this.world,12,16));
     this.vehicle=this.fleet[0];
     this.lootManager = new LootManager(this.scene, this.world);
     this.enemyManager = new EnemyManager(this.scene, this.world);
 
+    this.updateCamera(0, true);
+    yield [100,'الجولة جاهزة'];
     this.sound.startBGM('battle');
+    this.lastTime=performance.now();
+    this.mode='battle';
+    document.getElementById('battle-hud').classList.remove('hidden');
   }
 
   bindGlobalControls() {
@@ -484,6 +528,12 @@ class ROVANTGame {
     });
 
     window.addEventListener('keydown', (e) => {
+      if(e.code==='KeyM'&&!e.repeat){
+        const atlas=document.getElementById('atlas');
+        if(atlas.open)atlas.close();
+        else document.getElementById('open-atlas').click();
+        return;
+      }
       if(this.paused)return;
       if(this.winUntil&&e.code==='Escape'){this.endMatch(true);return;}
       if(this.editor.key(e))return;
@@ -711,6 +761,7 @@ class ROVANTGame {
 
   spawnBurst(pos, color) {
     const geo = new THREE.SphereGeometry(0.12, 6, 6);
+    const batch={remaining:5};
     const mat = new THREE.MeshBasicMaterial({ color });
 
     for (let i = 0; i < 5; i++) {
@@ -719,7 +770,7 @@ class ROVANTGame {
       this.scene.add(m);
 
       this.particles.push({
-        mesh: m,
+        mesh: m,batch,
         vel: new THREE.Vector3(
           (Math.random() - 0.5) * 6,
           Math.random() * 5,
@@ -751,7 +802,7 @@ class ROVANTGame {
     }
   }
 
-  updateCamera(dt) {
+  updateCamera(dt, snap = false) {
     const p = this.player;
     if (!p) return;
 
@@ -764,7 +815,7 @@ class ROVANTGame {
     this.camera.fov = THREE.MathUtils.lerp(
       this.camera.fov,
       targetFov,
-      dt * 8
+      snap ? 1 : dt * 8
     );
 
     this.camera.updateProjectionMatrix();
@@ -791,7 +842,7 @@ class ROVANTGame {
       return;
     }
 
-    const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.0);
+    const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.8);
     const height = p.inVehicle ? 3.2 : (p.isCrouching ? 1.7 : 2.1);
 
     const offset = new THREE.Vector3(
@@ -800,6 +851,10 @@ class ROVANTGame {
       Math.cos(p.yaw) * dist
     );
 
+    // Over the shoulder, with a clear line of sight to the reticle.
+    const shoulder=p.inVehicle?0:p.isAiming?.63:.52;
+    offset.x+=Math.cos(p.yaw)*shoulder;
+    offset.z-=Math.sin(p.yaw)*shoulder;
     const camPos = p.position.clone().add(offset);
     const groundAtCam =
       this.world.getTerrainHeight(camPos.x, camPos.z, p.position.y) + 0.7;
@@ -810,13 +865,13 @@ class ROVANTGame {
     for(let i=0;i<10&&this.world.checkRayBlocked(eye,camPos);i++)camPos.lerp(eye,.25);
     this.camera.position.lerp(
       camPos,
-      Math.min(1, dt * 10)
+      snap ? 1 : Math.min(1, dt * 10)
     );
 
     const lookTarget = p.position.clone().add(
       new THREE.Vector3(
         -Math.sin(p.yaw) * 15,
-        height - Math.sin(p.pitch) * 5,
+        height - Math.sin(p.pitch) * 5 - (p.inVehicle?0:.56),
         -Math.cos(p.yaw) * 15
       )
     );
@@ -894,6 +949,10 @@ class ROVANTGame {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
 
+    if (this.mode === 'loading' || this.paused || this.mode === 'ended') {
+      this.lastTime=now;
+      return;
+    }
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
@@ -991,6 +1050,10 @@ class ROVANTGame {
 
         if (pt.life <= 0) {
           this.scene.remove(pt.mesh);
+          if(--pt.batch.remaining===0){
+            pt.mesh.geometry.dispose();
+            pt.mesh.material.dispose();
+          }
           this.particles.splice(i, 1);
         }
       }
