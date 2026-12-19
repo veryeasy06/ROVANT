@@ -76,10 +76,10 @@ function model(kind,distant){
     limb(last,top,(kind===2?.041:.029)*(1-.75*Math.max(0,last.y/high)),.007+.023*(1-f),distant?4:8);
     last=top;
   }
-  const rows=evergreen?(distant?5:8):(distant?3:4);
+  const rows=evergreen?(distant?4:8):(distant?3:4);
   for(let j=0;j<rows;j++){
     const t=j/(rows-1),y=foot+t*(high-foot-.02);
-    const amount=distant?2:evergreen?6:5;
+    const amount=distant?2:5;
     for(let i=0;i<amount;i++){
       const a=i*6.283/amount+j*2.399;
       const length=(evergreen?(kind===1?.182:kind===7?.315:alpine?.213:.24)*(1-t*.92):(scrub?.39-.21*t:orchard?.39-.24*t:.27-.18*t))*(1+.17*Math.cos(i+5*j));

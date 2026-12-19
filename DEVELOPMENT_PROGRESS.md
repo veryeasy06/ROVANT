@@ -133,3 +133,8 @@
 اختبرت الهندسة لـ25 سلاحاً في أربع حالات للمنظار. راجعت أول صور المسدس وM4 وأملت السلاح جانبياً أثناء المشي لإظهار التفاصيل. التالي تحسين الذاكرة.
 
 الملفات: weapons.js player.js tests/armory.mjs
+
+## V43.08 | Share tank geometry and thin distant animated bot index buffers
+تطابقت 12 زاوية بلا خطأ WebGL. تراوح الرسم من 584 إلى 554 طلباً، وزاد الزمن الأولي من 1080 إلى 1369 مللي ثانية على SwiftShader. اختبار العودة للّوبي جارٍ. التالي مراجعة كلفة المساحات البعيدة.
+
+الملفات: main.js avatar.js enemies.js housing.js vegetation.js offline.js

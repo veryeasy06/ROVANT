@@ -131,3 +131,30 @@ export function animateHuman(r,phase,stride,sprint,crouch,aim,air=0,prone=0){
   r.weaponMount.position.z=-.405+reach*.136;
   r.weaponMount.rotation.x=-r.torso.rotation.x;
 }
+
+// Weld only the index stream for small screen projections. Both LODs share
+// the immutable bind-pose attributes and use the same animated skeleton.
+let distant;
+export function botDetail(rig,d2){
+  if(!rig.body)return;
+  const original=model.getObjectByName('Ranger').geometry;
+  if(!distant){
+    distant=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(original.attributes))distant.setAttribute(name,attr);
+    const cells=new Map(),remap=[],index=[],p=original.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const key=Math.round(p.getX(i)*26)*65536+Math.round(p.getY(i)*26)*256+Math.round(p.getZ(i)*26);
+      if(!cells.has(key))cells.set(key,i);
+      remap.push(cells.get(key));
+    }
+    const triangles=original.index.array;
+    for(let j=0;j<triangles.length;j+=3){
+      const a=remap[triangles[j]],b=remap[triangles[j+1]],c=remap[triangles[j+2]];
+      if(a!==b&&b!==c&&a!==c)index.push(a,b,c);
+    }
+    distant.setIndex(index);
+  }
+  rig.body.geometry=d2>(rig.body.geometry===distant?55:68)**2?distant:original;
+  rig.body.userData.skinLevels??=[original,distant];
+  rig.pack.visible=d2<185**2;
+}

@@ -1,3 +1,4 @@
+import {botDetail} from "./avatar.js";
 import {clearEquipment} from './performance.js';
 
 import * as THREE from 'three';
@@ -533,7 +534,9 @@ export class EnemyManager {
         }
         if(bot.stuck>3){bot.home=null;bot.stop=0;bot.stuck=0;bot.aiTimer=0;}
       }else bot.stuck=0;
-      bot.rig.root.visible=bot.position.distanceToSquared(player.position)<550**2;
+      const distance2=bot.position.distanceToSquared(player.position);
+      bot.rig.root.visible=distance2<550**2;
+      if(bot.rig.root.visible&&bot.rig.body)botDetail(bot.rig,distance2);
       bot.rig.root.position.copy(bot.position);
       bot.rig.root.rotation.y = bot.yaw;
 

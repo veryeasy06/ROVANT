@@ -35,6 +35,8 @@ function roofMesh(group,faces,material){
   group.add(roof);
 }
 
+const tankBody=new THREE.CylinderGeometry(.71,.74,1.42,16);
+const tankBand=new THREE.CylinderGeometry(.76,.76,.066,16);
 export function buildExterior({group,part,width,depth,H,two,design,materials,tile,stone,wood,green,rise}){
   const {kind,plan}=design;
   const {trim,dark,accent}=materials;
@@ -62,12 +64,12 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
     part(W+.108,top-.44,z+.67,.074,1.36,.078,dark);
   }
   if(kind==='terrace'){
-    const tank=new THREE.Mesh(new THREE.CylinderGeometry(.71,.74,1.42,20),dark);
+    const tank=new THREE.Mesh(tankBody,dark);
     tank.position.set(-W*.53,high+.71,-D*.64);
     tank.castShadow=tank.receiveShadow=true;
     group.add(tank);
     for(const y of [.21,1.21,1.43]){
-      const rim=new THREE.Mesh(new THREE.CylinderGeometry(.76,.76,.066,20),trim);
+      const rim=new THREE.Mesh(tankBand,trim);
       rim.position.set(tank.position.x,high+y,tank.position.z);group.add(rim);
     }
   }

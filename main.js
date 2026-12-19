@@ -314,6 +314,7 @@ class ROVANTGame {
     const resources = new Set();
     const collect = obj => {
       if (obj.geometry) resources.add(obj.geometry);
+      if(obj.userData.skinLevels)for(const g of obj.userData.skinLevels)resources.add(g);
       if(obj.isSkinnedMesh)resources.add(obj.skeleton);
       if(obj.userData.far){
         resources.add(obj.userData.near);
