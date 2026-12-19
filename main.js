@@ -1,6 +1,6 @@
 import {prepareAvatar} from './avatar.js';
 import {PerformanceMonitor} from './performance.js';
-import {contactPatch} from './lighting.js';
+import {contactPatch,fleetOcclusion} from './lighting.js';
 import {prepareSurfaces} from './surfaces.js';
 import {setupPreferences} from './preferences.js';
 
@@ -482,7 +482,7 @@ class ROVANTGame {
     this.fleet=[];
     this.vehicle=this.lootManager=this.enemyManager=this.safeZone=this.player=null;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure=1.06;
+    this.renderer.toneMappingExposure=1.015;
     this.world = new IslandWorld(this.scene, this.quality, true);
     yield* this.world.buildStages();
     yield [90,'تجهيز اللاعبين والمركبات'];
@@ -507,6 +507,7 @@ class ROVANTGame {
     this.player.rig.root.position.copy(this.player.position);
     this.contact=contactPatch();this.scene.add(this.contact);
     this.fleet=spawnFleet(this.scene,this.world);
+    fleetOcclusion(this.fleet,this.contact);
     if(!this.fleet.length)this.fleet.push(new RoyalVehicle(this.scene,this.world,12,16));
     this.vehicle=this.fleet[0];
     this.lootManager = new LootManager(this.scene, this.world);

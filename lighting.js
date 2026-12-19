@@ -17,12 +17,12 @@ export function sunRig(world){
     }
   }
   sun.castShadow=quality!=='low';
-  const radius=quality==='ultra'?123:hd?94:51;
+  const radius=quality==='ultra'?123:hd?89:46;
   const size=quality==='ultra'?4096:hd?2560:1024;
   sun.shadow.mapSize.set(size,size);
   Object.assign(sun.shadow.camera,{left:-radius,right:radius,bottom:-radius,top:radius,near:200,far:1150});
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias=-.000038;sun.shadow.normalBias=.032;
+  sun.shadow.bias=-.000038;sun.shadow.normalBias=.026;
   const axis=world.sunVector.clone().normalize();
   const right=new THREE.Vector3().crossVectors(sun.up,axis).normalize();
   const up=new THREE.Vector3().crossVectors(axis,right);
@@ -49,4 +49,15 @@ export function contactPatch(){
   m.rotation.x=-Math.PI/2;
   m.position.y=.05;
   return m;
+}
+
+// One shared soft grounding decal. Moving vehicles inherit the bank of
+// the wheel plane. The contact patch stays independent of the depth pass.
+export function fleetOcclusion(fleet,patch){
+  for(const car of fleet){
+    const shade=patch.clone();
+    shade.position.y=.079;
+    shade.scale.set(3.58,car.model[1]*1.67,1);
+    car.mesh.add(shade);
+  }
 }

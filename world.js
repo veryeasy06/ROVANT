@@ -124,14 +124,14 @@ export class IslandWorld {
 
   setupLighting() {
     this.scene.background = new THREE.Color(0xb0dcff);
-    this.scene.fog = new THREE.Fog(0xb6e2ff,125,2440);
-    this.scene.add(new THREE.HemisphereLight(0xe1eeff,0xb7a587,['high','ultra'].includes(this.quality)?1.08:1.55));
+    this.scene.fog = new THREE.Fog(0xadd7f6,125,2440);
+    this.scene.add(new THREE.HemisphereLight(0xd7ebff,0xc2ac91,['high','ultra'].includes(this.quality)?1.12:1.68));
     this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,40),daylight());
     // Let depth testing discard sky pixels behind opaque terrain and roofs.
     this.sky.renderOrder=30;
     this.scene.add(this.sky);
 
-    const sun = new THREE.DirectionalLight(0xffeed2, 2.72);
+    const sun = new THREE.DirectionalLight(0xffeed9, 2.87);
     this.sun=sun;
     this.sunVector=new THREE.Vector3(470,550,285);
     sun.position.copy(this.sunVector);
@@ -146,7 +146,7 @@ export class IslandWorld {
     sunRig(this);
     this.scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(0x99caff, 0.35);
+    const fill = new THREE.DirectionalLight(0xc1d9ff, 0.29);
     fill.position.set(-350, 180, -250);
     this.scene.add(fill);
   }
@@ -2245,8 +2245,8 @@ export class IslandWorld {
     this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
     this.sky.position.set(pos.x,pos.y,pos.z);
     const aerial=this.smooth(160,1250,pos.y);
-    this.scene.fog.near=125+725*aerial;
-    this.scene.fog.far=2440+510*aerial;
+    this.scene.fog.near=82+725*aerial;
+    this.scene.fog.far=2300+650*aerial;
     this.followSun(pos);
     this.sunDisk.position.copy(this.sun.target.position).addScaledVector(this.sunVector,2.7);
     this.waterClock.value=performance.now()/1000;
