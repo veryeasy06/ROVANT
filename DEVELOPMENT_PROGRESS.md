@@ -65,3 +65,8 @@
 نجحت المطابقة الآلية للكاميرات وقياس 100 إطار لكل نسخة. متوسط زمن الإطار في SwiftShader صار 945.91 بدلاً من 1063.38 ملّي ثانية. لا يمثل الاختبار عتادًا حقيقيًا مستهدفًا. بقيت الشخصية الإجرائية ومزج مستويات التفاصيل وعمق الماء جزئية. التالي تجهيز الحزمة المحلية.
 
 الملفات: README.md editor.js lighting.js main.js offline.js scenery.js terrain.js vegetation.js world.js tests/offline-assets.mjs tests/traversal.mjs tests/visual/benchmark.py tests/visual/gameplay.py tests/visual/validate.py
+
+## 13 Preview | document measured V42 results and remaining art and hardware checks
+آخر مرحلة مكتملة هي تجهيز التجربة المحلية القابلة للتنزيل ضمن المعاينة الخاصة. V42_QA.md يلخّص القياسات والموارد والعوائق. بقيت معاينة العتاد الحقيقي واختبار طويل وتطوير الحركة وتنعيم الانتقالات. لاستكمال العمل افحص الفرع والحالة وآخر التزام ثم شغّل الخادم كما في README.md. لا دمج أو رفع. صور الاختبار محفوظة منفصلة عن المصدر في حزمة review.zip. يمكن استعادة الفرع من الحزمة المحلية بالأمر git clone -b feature/v42-graphics-overhaul ROVANT-V42.bundle rovant-v42.
+
+الملفات: V42_QA.md
