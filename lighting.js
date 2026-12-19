@@ -17,8 +17,8 @@ export function sunRig(world){
     }
   }
   sun.castShadow=quality!=='low';
-  const radius=quality==='ultra'?123:hd?94:62;
-  const size=quality==='ultra'?4096:hd?3072:1536;
+  const radius=quality==='ultra'?123:hd?94:51;
+  const size=quality==='ultra'?4096:hd?2560:1024;
   sun.shadow.mapSize.set(size,size);
   Object.assign(sun.shadow.camera,{left:-radius,right:radius,bottom:-radius,top:radius,near:200,far:1150});
   sun.shadow.camera.updateProjectionMatrix();

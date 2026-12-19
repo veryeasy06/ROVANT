@@ -1043,7 +1043,8 @@ class ROVANTGame {
       this.lastTime=now;
       return;
     }
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    const frameMs=now-this.lastTime;
+    const dt=Math.min(.05,frameMs/1000);
     this.lastTime = now;
 
     if (this.mode === 'lobby') {
@@ -1155,7 +1156,7 @@ class ROVANTGame {
       this.world.updateStreaming(this.camera.position);
       if(this.admin) {
         const a=this.adminFly?this.adminPosition:this.player.position;
-        this.adminStats.textContent=`${Math.round(1/Math.max(dt,.001))} FPS | سرعة ${this.adminSpeed} م/ث\nX ${a.x.toFixed(1)} | Y ${a.y.toFixed(1)} | Z ${a.z.toFixed(1)}\nالمناطق: ${this.world.streamStats?.loaded??0} | انتظار: ${this.world.streamStats?.pending??0}`;
+        this.adminStats.textContent=`${frameMs>0?(1000/frameMs).toFixed(1):'—'} FPS | سرعة ${this.adminSpeed} م/ث\nX ${a.x.toFixed(1)} | Y ${a.y.toFixed(1)} | Z ${a.z.toFixed(1)}\nالمناطق: ${this.world.streamStats?.loaded??0} | انتظار: ${this.world.streamStats?.pending??0}`;
         const states={'محرر F2':this.editor.active,'طيران F9':this.adminFly&&!this.adminFree,'كاميرا F7':this.adminFree,'تصادم F10':!this.adminNoclip,'بوتات F6':this.adminBots,'زون F4':this.adminZone};
         for(const b of this.adminPanel.querySelectorAll('button')){const state=states[b.dataset.adminAction];if(state!==undefined){b.style.background=state?'#126b78':'';b.setAttribute('aria-pressed',String(state));}}
 

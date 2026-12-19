@@ -122,10 +122,11 @@ export class IslandWorld {
 
   setupLighting() {
     this.scene.background = new THREE.Color(0xb0dcff);
-    this.scene.fog = new THREE.Fog(0xb6dbf8,125,2440);
+    this.scene.fog = new THREE.Fog(0xb6e2ff,125,2440);
     this.scene.add(new THREE.HemisphereLight(0xe1eeff,0xb7a587,['high','ultra'].includes(this.quality)?1.08:1.55));
     this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,40),daylight());
-    this.sky.renderOrder=-10;
+    // Let depth testing discard sky pixels behind opaque terrain and roofs.
+    this.sky.renderOrder=30;
     this.scene.add(this.sky);
 
     const sun = new THREE.DirectionalLight(0xffeed2, 2.72);
@@ -2080,20 +2081,28 @@ export class IslandWorld {
 
   buildGroundDetails(){
     const n=this.profile.grass;
-    const vertices=[];
-    for(let i=0;i<19;i++){
-      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*(i%4)*.085,z=dz*(i%4)*.085,h=.26+(i%5)*.068,w=.015;
+    const vertices=[],tones=[];
+    for(let i=0;i<16;i++){
+      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*(i%4)*.085,z=dz*(i%4)*.085,h=.21+(i%5)*.067,w=.009+(i%3)*.001;
+      const value=.79+.18*Math.sin(i*17);
+      tones.push(.28,.36,.15,.29,.36,.15,value*1.2,value,value*.76);
       vertices.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*.16,h,z+dz*.16);
     }
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
     const grass=this.natureBatch(geo,0xffffff,n);
-    this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x84a537,side:THREE.DoubleSide}),this.profile.near);
+    grass.material.vertexColors=true;
+    this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x99be54,vertexColors:true,side:THREE.DoubleSide}),this.profile.near);
     this.nearGrass.receiveShadow=true;
     this.nearGrass.material.onBeforeCompile=s=>{
-      s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(normal.x*.25,.96,normal.z*.25));')
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
         float distanceFade=smoothstep(11.,21.,distance(cameraPosition,instanceMatrix[3].xyz));
         transformed.y*=1.-distanceFade;
         transformed.x+=position.y*position.y*.22;`);
+      s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nif(!gl_FrontFacing)normal=-normal;');
     };
     this.nearGrass.frustumCulled=false;this.nearGrass.count=0;
     this.nearPetals=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.027,0),
@@ -2216,6 +2225,7 @@ export class IslandWorld {
     const radius=Math.floor(Math.sqrt(mesh.instanceMatrix.count)/2)-1;
     const plots=this.editBuildings.filter(b=>!b.deleted&&Math.hypot(b.x-pos.x,b.z-pos.z)<75);
     let count=0;
+    const tint=new THREE.Color(),tip=new THREE.Vector3();
     const {nearPetals,nearStone}=this;
     for(const layer of [nearPetals,nearStone]){
       if(!layer.parent)this.scene.add(layer);
@@ -2232,14 +2242,20 @@ export class IslandWorld {
       const y=this.renderedHeight(x,z);
       if(y<3||y>125||this.streams.some(r=>this.roadProjection(r,x,z).d<38)||this.lakes.some(([a,b,w,d])=>Math.abs(x-a)<w*1.3&&Math.abs(z-b)<d*1.3))continue;
       matrix.makeRotationY(n*6.28).scale(this.dummy.scale.set(1+m,.35+n*.6,1+m)).setPosition(x,y-.05,z);
-      mesh.setColorAt(count,new THREE.Color().setHSL(.15+m*.10,.42,.63+n*.26));
+      mesh.setColorAt(count,tint.setHSL(.15+m*.10,.42,.63+n*.26));
       mesh.setMatrixAt(count++,matrix);
       if((n>.95||m<.082)&&Math.hypot(pos.x-x,pos.z-z)<14){
         const flower=m>=.082,layer=flower?nearPetals:nearStone;
         if(layer.count<layer.instanceMatrix.count){
           const size=flower?1:.37+n*1.63;
           matrix.makeRotationY(m*10).scale(this.dummy.scale.set(size,.54*size,size*1.12));
-          matrix.setPosition(x+(flower?.21:0),y+(flower?.25:.014),z);
+          if(flower){
+            // Use the tenth blade as a stem.
+            mesh.getMatrixAt(count-1,matrix);
+            const angle=9*2.399;
+            tip.set(.245*Math.cos(angle)+.478**2*.22,.478,.245*Math.sin(angle)).applyMatrix4(matrix);
+            matrix.makeScale(1,.56,1).setPosition(tip);
+          }else matrix.setPosition(x,y+.014,z);
           layer.setMatrixAt(layer.count++,matrix);
         }
       }
@@ -2252,8 +2268,8 @@ export class IslandWorld {
     this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
     this.sky.position.set(pos.x,pos.y,pos.z);
     const aerial=this.smooth(160,1250,pos.y);
-    this.scene.fog.near=125+590*aerial;
-    this.scene.fog.far=2440+1260*aerial;
+    this.scene.fog.near=125+725*aerial;
+    this.scene.fog.far=2440+510*aerial;
     this.followSun(pos);
     this.sunDisk.position.copy(this.sun.target.position).addScaledVector(this.sunVector,2.7);
     this.waterClock.value=performance.now()/1000;

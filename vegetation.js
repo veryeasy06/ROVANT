@@ -68,7 +68,7 @@ function model(kind,distant){
   }
   const high=evergreen?.99:.76,base=new V(0,-.085,0);
   limb(base,new V(0,high,0),kind===2?.041:.029,.007,distant?4:9);
-  const rows=evergreen?8:4;
+  const rows=evergreen?(distant?5:8):(distant?3:4);
   for(let j=0;j<rows;j++){
     const t=j/(rows-1),y=evergreen?.29+t*.66:.43+t*.32;
     const amount=distant?2:evergreen?6:5;
@@ -85,7 +85,7 @@ function model(kind,distant){
       const center=origin.lerp(end,distant?.2:.83);
       const radius=evergreen?.058+length*.62:kind===2?.211:.178;
       fan(center,a,radius*(distant?1.78:1),radius*.97,distant?0:evergreen?-1.02:.51*Math.sin(a),.63+t*.76);
-      if(!distant)fan(center,a+1.57,radius*.94,radius*.74,.42,.83+t*.64);
+      if(!distant&&(i+j)%2===0)fan(center,a+1.57,radius*.94,radius*.74,.42,.83+t*.64);
     }
   }
   const g=new THREE.BufferGeometry();

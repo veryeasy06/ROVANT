@@ -10,6 +10,9 @@ export function daylight(){
     side:THREE.BackSide,map:sky,fog:false,depthWrite:false,toneMapped:false
   });
   mat.onBeforeCompile=shader=>{
+    // Keep opaque mountain silhouettes farther than the skydome radius.
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\ngl_Position.z=gl_Position.w;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       float elevation = max(0.,vMapUv.y-.5);
       vec3 cloud = texture2D(map,vec2(vMapUv.x,.5+elevation)).rgb;
