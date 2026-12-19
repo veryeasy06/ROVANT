@@ -83,3 +83,8 @@
 مراجعة 04 و02 و12 من الدوار والقمم. حقل ارتفاع موحد مع حماية الطرق والأساسات، وصخور ثلاثية الإسقاط. فحص العالم نجح على المستويات الأربعة. عُدّلت تعرجات القمة بعد عينة 454م وستُعاد القراءة النهائية. التالي الأرض.
 
 الملفات: world.js relief.js terrain.js offline.js
+
+## V43.02 | Layer roughness, soil trails and wind-blown meadow ribbons
+اختبرت صور الأرض والغابة والدوار دون أخطاء. خفّضت سمك النصل وصفرة العشب بعد المراجعة. التالي الغابات.
+
+الملفات: ASSETS_LICENSES.md offline.js surfaces.js terrain.js world.js meadow.js textures/rough.webp

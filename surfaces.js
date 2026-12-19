@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Decode once per tab. Each world owns and releases its own GPU textures.
 const images=new Map();
-const files=['bricks','oak','stucco','tiles','road-normal','asphalt','bark','cliff','day','field-normal','terrain'];
+const files=['rough','bricks','oak','stucco','tiles','road-normal','asphalt','bark','cliff','day','field-normal','terrain'];
 export async function prepareSurfaces(){
   await Promise.all(files.map(async name=>{
     const image=new Image();

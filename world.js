@@ -1,3 +1,4 @@
+import {meadow} from './meadow.js';
 import {fold} from './relief.js';
 import {profiles} from './profiles.js';
 import {waterSurface,shoreline} from './water.js';
@@ -2075,19 +2076,7 @@ export class IslandWorld {
     geo.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
     const grass=this.natureBatch(geo,0xffffff,n);
     grass.material.vertexColors=true;
-    this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x99be54,vertexColors:true,side:THREE.DoubleSide}),this.profile.near);
-    this.nearGrass.receiveShadow=true;
-    this.nearGrass.material.onBeforeCompile=s=>{
-      s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',
-        '#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(normal.x*.25,.96,normal.z*.25));')
-        .replace('#include <begin_vertex>',`#include <begin_vertex>
-        float distanceFade=smoothstep(11.,21.,distance(cameraPosition,instanceMatrix[3].xyz));
-        transformed.y*=1.-distanceFade;
-        transformed.x+=position.y*position.y*.22;`);
-      s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
-        '#include <normal_fragment_begin>\nif(!gl_FrontFacing)normal=-normal;');
-    };
-    this.nearGrass.frustumCulled=false;this.nearGrass.count=0;
+    this.nearGrass=meadow(this);
     this.nearPetals=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.027,0),
       new THREE.MeshLambertMaterial({color:0xffdb7f}),144);
     this.nearPetals.frustumCulled=false;this.nearPetals.count=0;
@@ -2201,7 +2190,7 @@ export class IslandWorld {
   refreshGrass(pos){
     const mesh=this.nearGrass;
     if(!mesh.parent)this.scene.add(mesh);
-    const cx=Math.round(pos.x/10),cz=Math.round(pos.z/10);
+    const cx=Math.round(pos.x/6),cz=Math.round(pos.z/6);
     if(this.grassCell===cx+','+cz)return;
     this.grassCell=cx+','+cz;
     const step=this.quality==='low'?1.47:Math.min(1.09,49/Math.sqrt(this.profile.near));
@@ -2216,7 +2205,7 @@ export class IslandWorld {
     }
     const matrix=new THREE.Matrix4();
     for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
-      const u=Math.round(cx*10/step)+i,v=Math.round(cz*10/step)+j;
+      const u=Math.round(cx*6/step)+i,v=Math.round(cz*6/step)+j;
       const n=this.terrainNoise(u,v,52),m=this.terrainNoise(u,v,132);
       const x=(u+n)*step,z=(v+m)*step;
       if(this.roadCandidates(x,z).some(r=>this.roadProjection(r,x,z).d<r.width/2+.7))continue;
@@ -2224,19 +2213,21 @@ export class IslandWorld {
       if(this.facilities.some(f=>Math.abs(x-f.x)<f.w/2&&Math.abs(z-f.z)<f.d/2))continue;
       const y=this.renderedHeight(x,z);
       if(y<3||y>125||this.streams.some(r=>this.roadProjection(r,x,z).d<38)||this.lakes.some(([a,b,w,d])=>Math.abs(x-a)<w*1.3&&Math.abs(z-b)<d*1.3))continue;
-      matrix.makeRotationY(n*6.28).scale(this.dummy.scale.set(1+m,.35+n*.6,1+m)).setPosition(x,y-.05,z);
-      mesh.setColorAt(count,tint.setHSL(.15+m*.10,.42,.63+n*.26));
+      const patch=this.terrainNoise(x/7.4,z/6.1,917);
+      const dry=this.terrainNoise(x/12,z/18,671);
+      if(patch<.19&&n<.64)continue;
+      const width=1.05+m*.62+patch*.47;
+      matrix.makeRotationY(n*6.28).scale(this.dummy.scale.set(width,.27+patch*.62+n*.29,width)).setPosition(x,y-.042,z);
+      mesh.setColorAt(count,tint.setHSL(.252-dry*.094+n*.032,.51,.264+m*.125+dry*.047));
       mesh.setMatrixAt(count++,matrix);
-      if((n>.95||m<.082)&&Math.hypot(pos.x-x,pos.z-z)<14){
+      if((n>.931||m<.103)&&Math.hypot(pos.x-x,pos.z-z)<14){
         const flower=m>=.082,layer=flower?nearPetals:nearStone;
         if(layer.count<layer.instanceMatrix.count){
           const size=flower?1:.37+n*1.63;
           matrix.makeRotationY(m*10).scale(this.dummy.scale.set(size,.54*size,size*1.12));
           if(flower){
-            // Use the tenth blade as a stem.
             mesh.getMatrixAt(count-1,matrix);
-            const angle=9*2.399;
-            tip.set(.245*Math.cos(angle)+.478**2*.22,.478,.245*Math.sin(angle)).applyMatrix4(matrix);
+            tip.set(0,.32,0).applyMatrix4(matrix);
             matrix.makeScale(1,.56,1).setPosition(tip);
           }else matrix.setPosition(x,y+.014,z);
           layer.setMatrixAt(layer.count++,matrix);

@@ -19,3 +19,7 @@ Each source uses the same CC0 terms. The atlas combines eight 512-pixel cells fr
 - [plastered_wall_02](https://polyhaven.com/a/plastered_wall_02) · Poly Haven CC0 · stucco.webp · diff map, resized 512² WebP · no attribution required.
 - [wood_floor](https://polyhaven.com/a/wood_floor) · Poly Haven CC0 · oak.webp · diff map, resized 512² WebP · no attribution required.
 - [brick_wall_003](https://polyhaven.com/a/brick_wall_003) · Poly Haven CC0 · bricks.webp · diffuse map, resized 512² WebP · no attribution required.
+
+## V43 · Field detail
+
+[Grass Ground](https://polyhaven.com/a/grass_ground), [Rock Face 03](https://polyhaven.com/a/rock_face_03), [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01) from Poly Haven, CC0 1.0. 1k roughness maps checked against the source manifest and packed in the RGB channels of rough.webp at 512². No attribution required. Plant cards, branch patterns and field meshes generated locally.

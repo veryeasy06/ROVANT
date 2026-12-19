@@ -43,14 +43,17 @@ vec2 macroShift=sin(site.yx*.93+sin(site*.67));
 vec3 leaf=layerAt(vec2(0.,1.),site*.24+.03*macroShift);
 vec3 straw=layerAt(vec2(1.,1.),rotateUV*.125);
 vec3 macroSample=layerAt(vec2(0.,1.),rotateUV*.014);
-float breakUp=macroSample.g-.37;
+float field=sin(site.x*.104+sin(site.y*.21)*.9)+sin(site.y*.083+cos(site.x*.054));
+float breakUp=macroSample.g-.37+field*.043;
 float dry=clamp(.24+breakUp*1.85+habitatMask.b*.5,.02,.85);
 float blade=mix(leaf.g*2.33,straw.g*1.56,dry);
 vec3 turf=mix(vec3(.112,.235,.036),vec3(.365,.342,.082),dry);
 turf*=mix(clamp((blade-.89)*1.55+.9,.24,1.68),1.,farMix)*(.59+.88*macroSample.g+.09*sin(site.x*.04+sin(site.y*.037)*3.));
 float wet=habitatMask.g;
 float verge=smoothstep(.25,.94,habitatMask.r+breakUp*.22);
-float soilWeight=max(max(wet,verge),habitatMask.b*.46);
+float trail=(1.-smoothstep(.032,.16,abs(field+.11)))*smoothstep(.19,.39,dry);
+float soilWeight=max(max(wet,verge),max(habitatMask.b*.46,.61*trail*(1.-farMix)));
+turf*=.92+field*.048;
 if(soilWeight>.005){
   vec3 soil=layerAt(vec2(2.,1.),site*.235);
   vec3 gravel=layerAt(vec2(3.,1.),rotateUV*.31);
@@ -87,6 +90,7 @@ export function terrainMaterial(quality){
   const mat=new THREE.MeshStandardMaterial({map:surface('terrain',false,quality==='low'?.5:1),roughness:.93});
   mat.map.anisotropy=quality==='ultra'?8:quality==='high'?4:1;
   if(quality!=='low'){
+    mat.roughnessMap=surface('rough',false);
     mat.normalMap=surface('field-normal',false);
     mat.normalScale.setScalar(.38);
   }
@@ -97,7 +101,13 @@ export function terrainMaterial(quality){
     shader.fragmentShader=shader.fragmentShader.replace('void main() {',sample+'\nvoid main() {')
       .replace('#include <map_fragment>',blend)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(.93-.36*wet+.12*breakUp,.44,1.);`);
+        #ifdef USE_ROUGHNESSMAP
+        vec3 rm=texture2D(roughnessMap,site*.234).rgb;
+        roughnessFactor=clamp(mix(mix(rm.r,rm.b,soilWeight),rm.g,cliff)+.13-.29*wet,.42,1.);
+        #else
+        roughnessFactor=clamp(.93-.36*wet+.12*breakUp,.44,1.);
+        #endif
+`);
     if(mat.normalMap){
       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
         vec3 nMap=texture2D(normalMap,site*.27).xyz;
