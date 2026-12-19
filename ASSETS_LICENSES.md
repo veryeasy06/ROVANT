@@ -38,3 +38,4 @@ Source checksums (SHA-256) for future art passes
 Vehicle bodywork, wheels, portable equipment and weapons in V43 use original in-project geometry, vertex colours and shaders. They introduce no asset downloads or runtime services.
 
 - `textures/arrival.webp` إعادة ترميز محلية لصورة المشروع الأصلية `rovant.png` بدقة 1672×941، بنفس حقوق الأصل وبدون مصدر خارجي.
+- Scout GLB retains the MakeHuman base license above. Added a per-vertex garment index to the clothed mesh. Field vest, eyewear, stitching and fabric patterns are original project geometry and shader code.

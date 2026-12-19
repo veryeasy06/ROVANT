@@ -158,3 +158,8 @@
 فرع feature/v43-lobby-wardrobe انطلاقاً من e9fc9a0. تم اختبار تأخير الصورة وحجبها في Chromium، بقي الشعار حتى اكتمال الصورة ودخل اللوبي في الحالتين. اجتاز فحص ملفات الأوفلاين. التالي تخصيص ملابس المجسم.
 
 الملفات: textures/arrival.webp index.html main.js style.css offline.js ASSETS_LICENSES.md
+
+## V43.13 | Add garment masks, woven camouflage, webbing and eyewear to Scout
+تم التأكد من تطابق مواقع الرؤوس والألوان والمثلثات وأوزان العظام في النموذج قبل إضافة قناع الملابس وبعده. عاينت الطقم على المجسم داخل Chromium مع WebGL، وصححت اتجاه الشعار. التالي دمج الخزانة في اللوبي والجولة.
+
+الملفات: avatar.js fieldwear.js offline.js models/scout.glb ASSETS_LICENSES.md
