@@ -36,3 +36,9 @@ Source checksums (SHA-256) for future art passes
 | caucasian-male-young.target | `70e228ba7164737dae664454394536fc5935fa48d333c1a97d77e2dc6eacc5f5` |
 
 Vehicle bodywork, wheels, portable equipment and weapons in V43 use original in-project geometry, vertex colours and shaders. They introduce no asset downloads or runtime services.
+
+- `textures/arrival.webp` إعادة ترميز محلية لصورة المشروع الأصلية `rovant.png` بدقة 1672×941، بنفس حقوق الأصل وبدون مصدر خارجي.
+- Scout GLB retains the MakeHuman base license above. Added a per-vertex garment index to the clothed mesh. Field vest, eyewear, stitching and fabric patterns are original project geometry and shader code.
+
+### Field fleet and lobby
+All five expedition bodies, glazing, tyres and trim in `expedition.js` are original procedural meshes and shader effects authored for ROVANT. The five user-supplied reference images guided art direction only. No reference photographs or third-party vehicle assets are packaged. The illustrated hangar, garment thumbnails and lobby controls are drawn locally using Canvas and inline SVG.

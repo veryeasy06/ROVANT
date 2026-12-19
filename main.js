@@ -1,3 +1,4 @@
+import {Lobby} from './lobby.js';
 import {prepareAvatar} from './avatar.js';
 import {PerformanceMonitor} from './performance.js';
 import {contactPatch,fleetOcclusion} from './lighting.js';
@@ -97,8 +98,7 @@ class ROVANTGame {
       onSensitivityChange: (s) => { this.sensitivity = s; },
 
       onSelectCharacter: (char) => {
-        this.selectedCharacter = char;
-        if (this.mode === 'lobby') this.buildLobbyShowcase();
+        this.selectedCharacter = this.lobby.configure(char);
       },
 
       onMoveInput: (x, y) => {
@@ -184,9 +184,20 @@ class ROVANTGame {
       if(gate&&!this.adminFly&&!this.player.inVehicle)gate.open=!gate.open;
     };
     setupPreferences(this);
+    this.lobby=new Lobby(this);
     document.getElementById('skip-win').onclick=()=>{if(this.winUntil)this.endMatch(true);};
     this.bindGlobalControls();
-    this.simulateBoot();
+    this.enterLobby();
+    this.renderer.render(this.scene,this.camera);
+    document.getElementById('loading-screen').classList.add('hidden');
+    this.lastTime=performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+    // The fitting room does not need terrain or asphalt. Load them while
+    // the player selects a kit. A failed transfer can be retried at launch.
+    this.surfacesReady=prepareSurfaces().then(()=>true,error=>{
+      console.warn('World textures not ready',error);
+      return false;
+    }).finally(()=>{window.__GAME_BOOTED__=true;});
   }
 
   resetAdmin() {
@@ -283,25 +294,6 @@ class ROVANTGame {
     this.updatePlayerVisibility();
   }
 
-  simulateBoot() {
-    const fill = document.getElementById('loading-fill');
-    let p = 0;
-
-    const iv = setInterval(() => {
-      p += 25;
-      if (fill) fill.style.width = `${p}%`;
-
-      if (p >= 100) {
-        clearInterval(iv);
-        document.getElementById('loading-screen').classList.add('hidden');
-        this.enterLobby();
-        window.__GAME_BOOTED__=true;
-        this.lastTime = performance.now();
-        requestAnimationFrame((t) => this.loop(t));
-      }
-    }, 180);
-  }
-
   clearFirstPersonRig() {
     if (this.player && this.player.firstPersonRig) {
       this.detachedHands=this.player.firstPersonRig;
@@ -345,6 +337,8 @@ class ROVANTGame {
     for (const child of this.scene.children) {
       if (child !== this.camera) child.traverse(collect);
     }
+    if(this.scene.background?.isTexture)resources.add(this.scene.background);
+    this.scene.background=null;
     if(this.scene.environment)resources.add(this.scene.environment);
     this.scene.environment=null;
     this.contact=null;
@@ -386,45 +380,9 @@ class ROVANTGame {
     this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
     this.scene.fog=null;
     this.renderer.toneMapping=THREE.NoToneMapping;
-    this.scene.background=new THREE.Color(0x172438);
-    this.scene.add(new THREE.HemisphereLight(0xffe8c7,0x8191aa,2));
-    const key=new THREE.DirectionalLight(0xffd796,3);
-    key.position.set(3,5,3);this.scene.add(key);
-    this.buildLobbyShowcase();
+    this.lobbyRig=buildCharacterRig(this.selectedCharacter,true);
+    this.lobby.show(this.lobbyRig);
     this.sound.startBGM('lobby');
-  }
-
-  buildLobbyShowcase() {
-    if (this.lobbyRig) {
-      this.lobbyRig.root.traverse(node=>{
-        if(node.isSkinnedMesh)node.skeleton.dispose();
-        if(node.isMesh){node.geometry.dispose();node.material.dispose();}
-      });
-      this.lobbyRig.root.removeFromParent();
-    }
-
-    this.lobbyRig = buildCharacterRig(this.selectedCharacter, true);
-
-    const y = 0;
-    this.lobbyRig.root.position.set(0, y, 6);
-    this.lobbyRig.root.rotation.y = Math.PI + 0.25;
-    this.scene.add(this.lobbyRig.root);
-
-    if(this.lobbyPedestal?.parent)return;
-    const ped = this.lobbyPedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.5, 1.8, 0.25, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0x18181b,
-        metalness: 0.8,
-        roughness: 0.2
-      })
-    );
-
-    ped.position.set(0, y + 0.1, 6);
-    this.scene.add(ped);
-
-    this.camera.position.set(0, y + 1.8, 10.4);
-    this.camera.lookAt(0, y + 1.25, 6);
   }
 
   async startBattle() {
@@ -440,8 +398,12 @@ class ROVANTGame {
     const loading=document.getElementById('loading-screen');
     const fill=document.getElementById('loading-fill');
     const title=loading.querySelector('.subtitle');
+    title.textContent='جارٍ تجهيز الجزيرة…';
+    fill.classList.add('indeterminate');
     loading.classList.remove('hidden');
     try {
+      if(!await this.surfacesReady)await prepareSurfaces();
+      fill.classList.remove('indeterminate');
       for (const [percent,text] of this.battleStages()) {
         title.textContent=text+'…';
         fill.style.width=percent+'%';
@@ -482,6 +444,8 @@ class ROVANTGame {
     this.ui.mapWorld=null;
     this.fleet=[];
     this.vehicle=this.lootManager=this.enemyManager=this.safeZone=this.player=null;
+    this.camera.fov=this.fov;
+    this.camera.clearViewOffset();
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.015;
     this.world = new IslandWorld(this.scene, this.quality, true);
@@ -1053,10 +1017,10 @@ class ROVANTGame {
     this.lastTime = now;
 
     if (this.mode === 'lobby') {
-      if(this.lastLobbyFrame&&now-this.lastLobbyFrame<60)return;
+      if(this.lastLobbyFrame&&now-this.lastLobbyFrame<(this.lobby.moving?24:65))return;
       this.lastLobbyFrame=now;
       if (this.lobbyRig) {
-        this.lobbyRig.root.rotation.y += dt * 0.45;
+        this.lobby.draw(now);
       }
 
       this.renderer.render(this.scene, this.camera);
@@ -1089,7 +1053,7 @@ class ROVANTGame {
         let best=Infinity;
         for(const v of this.fleet){
           const d=v.position.distanceToSquared(this.player.position);
-          v.mesh.visible=d<360000;
+          v.setDistance(d);
           if(!this.player.inVehicle&&d<best){best=d;this.vehicle=v;}
         }
       }
@@ -1196,7 +1160,7 @@ class ROVANTGame {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  try {await Promise.all([prepareSurfaces(),prepareAvatar()]);}
+  try {await prepareAvatar();}
   catch(error){
     document.querySelector('#loading-screen .subtitle').textContent='تعذّر تحميل الخامات. أعد فتح اللعبة وأنت متصل.';
     throw error;

@@ -24,7 +24,7 @@ export class UIController {
       document.getElementById(id).classList.add('hidden');
     };
 
-    document.getElementById('btn-characters').onclick = () => openModal('modal-characters');
+    document.getElementById('btn-role').onclick = () => openModal('modal-characters');
     document.getElementById('btn-armory').onclick = () => openModal('modal-armory');
     document.getElementById('btn-settings').onclick = () => openModal('modal-settings');
     document.getElementById('btn-how-to').onclick = () => openModal('modal-howto');
@@ -40,7 +40,7 @@ export class UIController {
 
     document.getElementById('btn-audio-toggle').onclick = (e) => {
       const enabled = this.cb.onToggleAudio();
-      e.target.textContent = enabled ? '🔊' : '🔇';
+      e.currentTarget.setAttribute('aria-pressed',enabled);
     };
 
     document.getElementById('setting-quality').onchange = (e) => {
@@ -57,7 +57,7 @@ export class UIController {
     document.getElementById('setting-sound').onchange = (e) => {
       const isOn = e.target.value === 'on';
       this.cb.onSetAudio(isOn);
-      document.getElementById('btn-audio-toggle').textContent = isOn ? '🔊' : '🔇';
+      document.getElementById('btn-audio-toggle').setAttribute('aria-pressed',isOn);
     };
 
     // أزرار المعركة
@@ -95,20 +95,25 @@ export class UIController {
   renderCharacterCards() {
     const grid = document.getElementById('characters-grid');
     grid.innerHTML = '';
+    const showRole=char=>{
+      document.getElementById('lobby-char-name').textContent = char.name;
+      document.getElementById('lobby-char-desc').textContent = 'سرعة '+Math.round(char.speedBonus*100)+'٪  ·  درع +'+char.armorBonus;
+    };
+    showRole(CHARACTERS[0]);
     CHARACTERS.forEach((char, idx) => {
       const card = document.createElement('div');
       card.className = 'select-card' + (idx === 0 ? ' selected' : '');
       card.innerHTML = `
         <h3>${char.name}</h3>
-        <p>${char.desc}</p>
+        <p>${char.title}</p>
         <div class="stat-mini">السرعة: ${Math.round(char.speedBonus * 100)}% | الدرع: +${char.armorBonus}</div>
       `;
       card.onclick = () => {
         this.cb.onClickSound();
         document.querySelectorAll('#characters-grid .select-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
-        document.getElementById('lobby-char-name').textContent = char.name;
-        document.getElementById('lobby-char-desc').textContent = char.desc;
+        showRole(char);
+        document.getElementById('modal-characters').classList.add('hidden');
         this.cb.onSelectCharacter(char);
       };
       grid.appendChild(card);

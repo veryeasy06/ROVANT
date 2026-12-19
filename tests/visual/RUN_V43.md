@@ -34,3 +34,19 @@ python tests/visual/validate_details.py ../results/details42 ../results/details4
 The measurement script captures a real WebGL canvas with a controlled loop. It disables the service worker in that one test context. The separate offline suite exercises an unmodified build with a real service worker. Visual capture uses a fixed random sequence for JS and the camera definitions in cameras.json. The clock, Web Crypto loot seed and GPU scheduling remain independent. The optional detail views acquire the Royal vehicle and the equipped weapon at runtime. Compare the recorded camera coordinates, orientation and FOV for those views.
 
 Run timed tests individually on an idle machine. The launch options explicitly select SwiftShader. For measurements on physical hardware, use the in-game performance monitor with normal browser GPU acceleration and verify the active adapter.
+
+## Lobby wardrobe and field vehicles
+
+From the same shell with URL and PYTHONDONTWRITEBYTECODE set as above
+
+```bash
+node tests/vehicles.mjs
+node tests/world.mjs
+node tests/offline-assets.mjs
+python tests/visual/arrival.py
+RES=980x550 Q=low python tests/visual/wardrobe.py ../results/closet
+RES=1024x576 Q=medium BOTH=1 python tests/visual/motorpool.py ../results/field
+python tests/offline.py "$URL"
+```
+
+The wardrobe check selects a preset, overrides individual pieces, changes combat specialization, reloads the saved outfit and inspects the battle shader. The vehicle camera temporarily points at the first parked instance of each of the five expedition styles. It verifies entry and exit, the sitting pose, the number of hubs and WebGL status. It does not change the parking location, light or materials. Inspect the captures for clipping. WebGL software rendering is suitable for these functional comparisons only.

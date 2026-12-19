@@ -1,3 +1,4 @@
+import {fitClothes} from './fieldwear.js';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
@@ -111,6 +112,7 @@ export function human(config,castShadow){
   const actions=clips.map(clip=>mixer.clipAction(clip).play());
   const rig={root,body,torso,headGroup,pack,armor,helmet,weaponMount,mixer,actions,
     pelvis:bone('Pelvis'),leftArm:bone('ArmL'),rightArm:bone('ArmR'),leftLeg:bone('ThighL'),rightLeg:bone('ThighR'),rightShin:bone('CalfR')};
+  if(config.outfit)fitClothes(rig,config.outfit);
   animateHuman(rig,0,0,false,0,false);
   return rig;
 }

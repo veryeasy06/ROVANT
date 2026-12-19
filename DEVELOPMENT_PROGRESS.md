@@ -153,3 +153,28 @@
 تسليم محلي على feature/v43-environment-upgrade من 8b15d4b. رابط اللعبة الخاص على المنفذ 3000 بالمسار /v43/ وصفحة المقارنة والتنزيل /v43-review/. تم اختبار عرض التقرير عند 1280 و390 بكسل. للتشغيل من الجذر python -m http.server 8080 --bind 127.0.0.1. راجع V43_QA.md وtests/visual/RUN_V43.md. نقطة الاستكمال قياس HIGH على بطاقة فعلية واختبار لمس فعلي وتنعيم إمساك الأسلحة والقدمين. لم يتم نشر أو دمج أو رفع التغييرات.
 
 الملفات: V43_QA.md
+
+## V43.12 | Decode the lighter startup poster atomically and defer world loading
+فرع feature/v43-lobby-wardrobe انطلاقاً من e9fc9a0. تم اختبار تأخير الصورة وحجبها في Chromium، بقي الشعار حتى اكتمال الصورة ودخل اللوبي في الحالتين. اجتاز فحص ملفات الأوفلاين. التالي تخصيص ملابس المجسم.
+
+الملفات: textures/arrival.webp index.html main.js style.css offline.js ASSETS_LICENSES.md
+
+## V43.13 | Add garment masks, woven camouflage, webbing and eyewear to Scout
+تم التأكد من تطابق مواقع الرؤوس والألوان والمثلثات وأوزان العظام في النموذج قبل إضافة قناع الملابس وبعده. عاينت الطقم على المجسم داخل Chromium مع WebGL، وصححت اتجاه الشعار. التالي دمج الخزانة في اللوبي والجولة.
+
+الملفات: avatar.js fieldwear.js offline.js models/scout.glb ASSETS_LICENSES.md
+
+## V43.14 | Launch an interactive hangar and persist cosmetic outfits across matches
+اللوبي متاح على feature/v43-lobby-wardrobe. معاينة فعلية وتدوير وتكبير و٤ أطقم و٥ قطع و٣ أنماط ونظارات وسترة. اجتاز wardrobe.py وgameplay.py وفحص الأوفلاين على Chromium مع محاكاة اللمس. تم التحقق من ٣٥ بوت ومن حفظ الزي عند إعادة التحميل ونقله للمباراة دون تغيير التخصص. التالي تجهيز المركبات الميدانية. التشغيل عبر python -m http.server 8080 من جذر المشروع.
+
+الملفات: index.html interface.js main.js offline.js style.css hangar.js lobby.css lobby.js tests/visual/wardrobe.py
+
+## V43.15 | Build five weathered off-road vehicles, a six-wheel chassis and seated driver poses
+استُخدمت صور المستخدم الخمس مرجعاً فقط. Nomad باغي وRoyal شاحنة ست عجلات وRanger دفع رباعي وAtlas فان وDune بيك أب. بقي Falcon وVolt. اختبارات vehicles وworld وtraversal وroads وzone وarmory وgameplay ناجحة. التقط motorpool عشر لقطات من المواقف الفعلية بعد ثلاث جولات مراجعة في Chromium وSwiftShader. تم التحقق من الجلوس والنزول وعدم ظهور أخطاء WebGL. الأداء على هاتف فعلي غير مقاس. اللمسات تقريبية ووضع اليدين يحسب عند الجلوس. التالي إنهاء فحص الأوفلاين ودورات العودة للّوبي.
+
+الملفات: ASSETS_LICENSES.md coachwork.js expedition.js main.js offline.js vehicles.js tests/vehicles.mjs tests/visual/RUN_V43.md tests/visual/motorpool.py
+
+## V43.16 | Verify offline play and five lobby returns, guard against partial poster display
+الفرع feature/v43-lobby-wardrobe. اختُبرت نسخة اللعبة f524eb1 على Chromium 156 باستخدام SwiftShader. اجتاز اختبار تأخير الصورة وحجبها وبدء المباراة أوفلاين على الكمبيوتر ومحاكاة اللمس مع الإعدادات والخريطة والمحرّر. خمس دورات مباراة ولوبي على LOW بنافذة 512×288 دون أخطاء WebGL أو فقدان للسياق. عند كل عودة 7 هندسات و2 خامات و169 مستمعاً. ذاكرة اللوبي بعد جمع المهملات 7.46 ثم 7.64 ثم 7.74 ثم 7.98 ثم 8.10 MiB. يلزم اختبار أطول على جهاز حقيقي لتقييم النمو والأداء. تعليمات الإعادة في tests/visual/RUN_V43.md. لا دمج أو نشر.
+
+الملفات: tests/visual/arrival.py tests/visual/RUN_V43.md
