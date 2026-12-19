@@ -41,3 +41,8 @@
 لقطة 04 و05 سليمة. طوّرت الهيكل المفصلي الحالي مع الذراعين والحقيبة والقبعة والانحناء والهبوط. حل إجرائي جزئي، يلزم نموذج بشري مرخص وحركات متوافقة لاستبداله بهيكل عظمي وAnimationMixer ومعالجة تثبيت الأقدام. التالي العمران.
 
 الملفات: player.js enemies.js main.js index.html
+
+## 09 Architecture | local PBR road and room surfaces, entry lighting and street furniture
+فحص 04 و06 و07 و10 فعلياً. ظهر الخشب في المناطق الداخلية داكناً فرُفعت إضاءته الذاتية قليلاً. أضيفت أحواض وزهور ومقاعد وعبور في العاصمة دون حواجز تصادم جديدة. التالي الجودة.
+
+الملفات: housing.js offline.js surfaces.js world.js ASSETS_LICENSES.md textures/asphalt.webp textures/bark.webp textures/bricks.webp textures/cliff.webp textures/day.webp textures/field-normal.webp textures/oak.webp textures/road-normal.webp textures/stucco.webp textures/terrain.webp textures/tiles.webp

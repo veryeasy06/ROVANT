@@ -13,3 +13,9 @@ The original project supplies rovant.png and its ROVANT identity. Their use here
 Each source uses the same CC0 terms. The atlas combines eight 512-pixel cells from [Grass Ground](https://polyhaven.com/a/grass_ground), [Withered Grass](https://polyhaven.com/a/withered_grass), [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01), [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01), [Rock Face 03](https://polyhaven.com/a/rock_face_03) including its OpenGL normals, [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) and [Snow 01](https://polyhaven.com/a/snow_01). The grass normal is also downsampled separately to field-normal.webp. Blending and tints are applied at runtime.
 - [rock_face_03](https://polyhaven.com/a/rock_face_03) · Poly Haven CC0 · cliff.webp · diff map, resized 512² WebP · no attribution required.
 - [bark_brown_01](https://polyhaven.com/a/bark_brown_01) · Poly Haven CC0 · bark.webp · diff map, resized 512² WebP · no attribution required.
+- [asphalt_02](https://polyhaven.com/a/asphalt_02) · Poly Haven CC0 · asphalt.webp · diff map, resized 512² WebP · no attribution required.
+- [asphalt_02](https://polyhaven.com/a/asphalt_02) · Poly Haven CC0 · road-normal.webp · nor_gl map, resized 512² WebP · no attribution required.
+- [clay_roof_tiles_02](https://polyhaven.com/a/clay_roof_tiles_02) · Poly Haven CC0 · tiles.webp · diff map, resized 512² WebP · no attribution required.
+- [plastered_wall_02](https://polyhaven.com/a/plastered_wall_02) · Poly Haven CC0 · stucco.webp · diff map, resized 512² WebP · no attribution required.
+- [wood_floor](https://polyhaven.com/a/wood_floor) · Poly Haven CC0 · oak.webp · diff map, resized 512² WebP · no attribution required.
+- [brick_wall_003](https://polyhaven.com/a/brick_wall_003) · Poly Haven CC0 · bricks.webp · diffuse map, resized 512² WebP · no attribution required.

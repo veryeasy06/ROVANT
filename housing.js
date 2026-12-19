@@ -135,6 +135,9 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
   }
 
   // Front canopy spans the columns without narrowing the walkway.
+  const porchLamp=new THREE.MeshStandardMaterial({color:0xffe5ac,emissive:0xffd08a,emissiveIntensity:.6});
+  const petal=new THREE.MeshStandardMaterial({color:[0xc4492f,0xe7b843,0xf6e1ba][plan%3]});
+  for(let k=0;k<4;k++)part(0,-.084,D+.43+k*.64,2.65,.16,.605,k%2?stone:materials.sill);
   const broad=kind==='courtyard'||kind==='lodge';
   const canopy=broad?width-.24:kind==='terrace'?5.9:4.18;
   const cover=part(0,3.04,D+.84,canopy,.19,1.94,kind==='terrace'?trim:tile);
@@ -143,7 +146,7 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
   for(const sign of [-1,1]){
     if(broad)beam([sign*1.65,2.29,D+1.4],[sign*2.45,2.96,D+1.4],.13,wood);
     part(sign*1.47,2.36,D+.28,.19,.44,.22,dark);
-    part(sign*1.47,2.36,D+.41,.12,.28,.08,trim);
+    part(sign*1.47,2.36,D+.41,.12,.28,.08,porchLamp);
     if(kind==='loft'||kind==='terrace'){
       for(let f=0;f<=(two?1:0);f++){
         part(sign*width*.29,2.82+3.5*f,D+.42,2.23,.13,.7,dark);
@@ -151,6 +154,10 @@ export function buildExterior({group,part,width,depth,H,two,design,materials,til
       }
     }else{
       part(sign*width*.29,1.07,D+.38,1.8,.32,.55,wood);
+      for(let j=0;j<5;j++){
+        const blossom=part(sign*width*.29+.32*(j-2),1.38+.05*Math.cos(j),D+.43,.116,.127,.128,petal);
+        blossom.rotation.z=j*1.2;
+      }
       part(sign*width*.29,1.27,D+.38,1.65,.17,.45,green);
       for(let f=0;f<=(two?1:0);f++)for(const edge of [-1,1]){
         part(sign*width*.29+edge*1.05,f*3.5+2,D+.25,.42,1.48,.12,kind==='courtyard'?accent:wood);

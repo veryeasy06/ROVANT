@@ -86,54 +86,16 @@ export class IslandWorld {
   }
 
   createSurfaceTextures() {
-    // Shared seamless procedural textures; no external downloads.
-    const make = (kind) => {
-      const canvas = document.createElement('canvas');
-      const n = this.quality === 'low' ? 128 : 256;
-      canvas.width = canvas.height = n;
-      const ctx = canvas.getContext('2d');
-      const image = ctx.createImageData(n, n);
-      let seed = 137;
-      const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-      for (let y = 0; y < n; y++) {
-        for (let x = 0; x < n; x++) {
-          const u = x / n, v = y / n;
-          const waves = Math.sin(u * Math.PI * 8) * Math.cos(v * Math.PI * 6);
-          let a = 215 + waves * 12 + (rand() - 0.5) * 38;
-          if(kind==='ground'){
-            const fleck=this.terrainNoise(u*28,v*33,9)+.5*this.terrainNoise(u*67,v*88,74);
-            a=188+(fleck-.75)*59+waves*11+(rand()-.5)*55;
-          }
-          if (kind === 'asphalt') a = 205 + (rand() - 0.5) * 65;
-          if (kind === 'brick') {
-            const row = Math.floor(v * 8);
-            const bx = (u * 4 + (row % 2) * 0.5) % 1;
-            const by = (v * 8) % 1;
-            if (bx < 0.035 || by < 0.075) a = 125;
-            else a += Math.sin(row * 7 + Math.floor(u * 4)) * 12;
-          }
-          if(kind==='planks'||kind==='roof'){
-            const roof=kind==='roof',rows=roof?10:22;
-            const row=Math.floor(v*rows),grain=Math.sin(u*16+row*2+v*330);
-            const section=(u*(roof?12:3)+row*.5)%1;
-            a=roof?180+40*Math.sin(section*Math.PI)+22*(v*rows%1):
-              206+Math.sin(row*21)*16+grain*8+(rand()-.5)*16;
-            if(section<.025||(v*rows)%1<.08)a*=.65;
-          }
-          const i = (y * n + x) * 4;
-          image.data[i] = a;
-          image.data[i + 1] = a;
-          image.data[i + 2] = a;
-          image.data[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(image, 0, 0);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.anisotropy = this.quality === 'low' ? 2 : 4;
-      return tex;
+    // Keep one local map per surface for all six architectural styles.
+    const tiled=(name,u,v)=>{
+      const t=surface(name,false);
+      t.repeat.set(u,v);
+      t.anisotropy=this.quality==='low'?2:4;
+      return t;
     };
-    return { roof:make('roof'),planks:make('planks'),concrete: make('concrete'), brick: make('brick'), ground: make('ground'), asphalt: make('asphalt') };
+    return {roof:tiled('tiles',2,3),planks:tiled('oak',3,3),
+      concrete:tiled('stucco',1,1),brick:tiled('bricks',1,1),
+      road:this.quality==='low'?null:tiled('road-normal',1,1)};
   }
 
   random() {
@@ -469,6 +431,13 @@ export class IslandWorld {
         const y=this.renderedHeight(j.x,j.z);
         if(j.x===0&&j.z===0){
           this.buildCapital(j,y,group,material);
+          for(const side of [-1,1]){
+            for(let i=-4;i<=4;i++){
+              const x=i*1.03,z=side*(j.radius+1.6);
+              const line=this.createBuildingPart(group,x,this.renderedHeight(x,z)+.262,z,.58,.018,2.25,material(0xcdcabc));
+              line.castShadow=false;
+            }
+          }
           continue;
         }
         const h=j.kind==='damaged'?1.05:1.8;
@@ -527,6 +496,18 @@ export class IslandWorld {
     const steel=new THREE.MeshStandardMaterial({color:0x303c46});
     const glass=new THREE.MeshStandardMaterial({color:0xe3c795,emissive:0x7c623f});
     this.streetTrees=[];
+    const timber=new THREE.MeshStandardMaterial({map:this.textures.planks,color:0xb78d62});
+    const enamel=new THREE.MeshStandardMaterial({color:0x226073});
+    const stripe=new THREE.MeshStandardMaterial({color:0xe7e0c5});
+    const bench=(x,y,z,across,side)=>{
+      const add=(u,v,w,l,h,d,m)=>this.createBuildingPart(group,x+(across?u:w*side),y+v,z+(across?w*side:u),across?l:d,h,across?d:l,m);
+      for(const s of [-1,1]){
+        add(.72*s,.22,0,.08,.44,.48,steel);
+        add(.72*s,.62,.25,.06,.68,.06,steel);
+      }
+      for(let i=0;i<3;i++)add(0,.48,(i-1)*.17,1.93,.07,.15,timber);
+      for(let i=0;i<2;i++)add(0,.7+i*.17,.25,1.93,.145,.07,timber);
+    };
     for(const c of this.settlements){
       if(!c.urban)continue;
       for(let i=-5;i<=5;i++)for(const side of [-1,1])for(const across of [true,false]){
@@ -541,10 +522,17 @@ export class IslandWorld {
         if(tree){
           const h=4+this.terrainNoise(x,z,11)*2;
           this.streetTrees.push({x,y,z,h:h+2});
+          const a=x+(across?2.7:0),b=z+(across?0:2.7);
+          if(!this.isNearBuildings(a,b,4)&&!this.isNearRoad(a,b,1.6))bench(a,this.renderedHeight(a,b),b,across,side);
         }else{
           this.createBuildingPart(group,x,y+2.98,z,.128,6,.128,steel);
           this.createBuildingPart(group,x,y+.41,z,.27,.84,.27,steel);
           const dx=across?0:-side,dz=across?-side:0;
+          if(Math.abs(i)===1){
+            this.createBuildingPart(group,x,y+2.67,z,across?.1:1.15,.52,across?1.15:.1,enamel);
+            for(const sign of [-1,1])this.createBuildingPart(group,x,y+2.67+sign*.21,z,across?.109:1.08,.04,across?1.08:.109,stripe);
+            this.createBuildingPart(group,x,y+2.67,z,across?.111:.68,.07,across?.68:.111,stripe);
+          }
           this.createBuildingPart(group,x+dx*.83,y+6,z+dz*.83,across?.12:1.8,.13,across?1.8:.12,steel);
           this.createBuildingPart(group,x+dx*1.5,y+5.9,z+dz*1.5,across?.39:.9,.16,across?.9:.39,glass);
         }
@@ -698,6 +686,13 @@ export class IslandWorld {
     const palette={modern:[70,73,75],old:[91,88,83],damaged:[83,79,72],concrete:[139,136,125],dirt:[145,111,72],gravel:[126,119,103],stone:[119,116,106]};
     const base=palette[kind],im=ctx.createImageData(256,256);
     for(let i=0;i<im.data.length;i+=4){const n=(rand()-.5)*(kind==='gravel'?75:35);for(let j=0;j<3;j++)im.data[i+j]=base[j]+n;im.data[i+3]=255;}ctx.putImageData(im,0,0);
+    if(['damaged','old','modern','concrete'].includes(kind)){
+      const grain=surface('asphalt').image;
+      if(grain){
+        ctx.globalAlpha=kind==='concrete'?.24:.67;
+        ctx.drawImage(grain,0,0,256,256);ctx.globalAlpha=1;
+      }
+    }
     if(kind!=='dirt'){
       for(let i=0;i<12;i++){
         const x=rand()*240,y=rand()*240;
@@ -710,7 +705,7 @@ export class IslandWorld {
     if(kind==='old'||kind==='damaged'){for(let i=0;i<(kind==='damaged'?18:5);i++){let x=rand()*256,y=rand()*256;ctx.beginPath();ctx.moveTo(x,y);for(let j=0;j<5;j++){x+=(rand()-.5)*35;y+=(rand()-.5)*35;ctx.lineTo(x,y);}ctx.strokeStyle='#393632';ctx.lineWidth=.7+rand()*1.7;ctx.stroke();}if(kind==='damaged')for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(rand()*256,rand()*256,5+rand()*15,4+rand()*9,rand()*3,0,Math.PI*2);ctx.fillStyle='#51483c';ctx.fill();ctx.strokeStyle='#aaa08d';ctx.lineWidth=1.4;ctx.stroke();}}
     if(kind==='gravel'||kind==='dirt'){for(let i=0;i<350;i++){ctx.fillStyle=rand()<.5?'#a79b81':'#756b58';ctx.globalAlpha=.35;ctx.fillRect(rand()*256,rand()*256,1+rand()*3,1+rand()*2);}ctx.globalAlpha=1;}
     const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=this.quality==='low'?2:4;if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;
-    const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.98,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});this.roadMaterials.set(kind,mat);return mat;
+    const mat=new THREE.MeshStandardMaterial({map:tex,normalMap:this.textures.road,normalScale:new THREE.Vector2(.42,.42),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});this.roadMaterials.set(kind,mat);return mat;
   }
   addRoad(x,z,width,length,rotation=0,kind='old',source=null) {
     const segments=Math.max(2,Math.ceil(length/2)),positions=[],indices=[],uv=[],colors=[];
@@ -1140,7 +1135,7 @@ export class IslandWorld {
         color,
         map: type === 'rural' ? this.textures.brick : this.textures.concrete,
         bumpMap: this.quality === 'low' ? null : (type === 'rural' ? this.textures.brick : this.textures.concrete),
-        bumpScale: 0.07,
+        bumpScale: 0.024,
         roughness: type === 'industrial' ? 0.9 : 0.82
       }),
       trim: new THREE.MeshStandardMaterial({
@@ -1324,10 +1319,15 @@ export class IslandWorld {
     const wood=mat([0x65452e,0x50372b,0x79533b][plan%3]),linen=mat(0xe1d6bc),green=mat(0x647b56),stone=mat(0x8c887d);
     const roofColors=style==='urban'||design.kind==='lodge'?[0x384450,0x4e595a,0x464a50,0x685c50]:[0xa94529,0x874d3c,0x635b52,0xb45f37];
     const tile=mat(roofColors[Math.floor(this.random()*4)]);
+    wood.map=this.textures.planks;
+    wood.color.multiplyScalar(2.12);
+    wood.emissive.setHex(0x201709);
     tile.map=this.textures.roof;
+    tile.color.multiplyScalar(1.42);
     tile.side=THREE.DoubleSide;
     const parquet=mat([0x96744f,0xb38c68,0x875f49][plan%3]);
     parquet.map=this.textures.planks;
+    parquet.color.multiplyScalar(1.62);
     const textile=mat([0x546e66,0x854c3d,0x455e79,0x907442,0x6d7d57,0x7d5849][plan]);
     if(design.kind==='courtyard')materials.accent.color.setHex(0x346c77);
     const part=(lx,y,lz,w,h,d,m,solid=false)=>{
@@ -1975,7 +1975,7 @@ export class IslandWorld {
     this.plant=nursery(this,n+3600);
     for(const {x,y,z,h} of this.streetTrees){
       this.plant(x*z%3===0?2:3,x,y,z,h);
-      this.natureObstacle(x,y-.25,z,.23,h*.63);
+
     }
     for(let i=0,k=0;i<n*8&&k<n;i++){
       const p=this.naturePoint(7,145);if(!p)continue;
