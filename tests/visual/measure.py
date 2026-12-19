@@ -47,7 +47,7 @@ cameras='''()=>{const w=g.world,c=g.camera,p=g.player,b=w.editBuildings[0],h=(x,
  '10-light':[home(8,b.depth/2+13,5.6),home(0,0,3),62]}}'''
 render='''([key,a,b,fov])=>{const c=g.camera,w=g.world;const hero=key==='04-hero';
  document.querySelector('#battle-hud').classList.toggle('hidden',!hero);
- g.player.rig.root.visible=hero;
+ g.player.rig.root.visible=hero||key==='11-side';
  c.position.set(...a);c.fov=fov;c.updateProjectionMatrix();c.lookAt(...b);
  for(let i=0;i<10;i++)w.updateStreaming(c.position,true);
  g.lootManager.update(.01,c.position,g.player.gear);
