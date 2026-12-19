@@ -27,3 +27,12 @@ Each source uses the same CC0 terms. The atlas combines eight 512-pixel cells fr
 ### Scout model and animation
 - [MakeHuman HM08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) and [young adult male target](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-male-young.target). Both source headers explicitly dedicate these assets to [CC0](https://creativecommons.org/publicdomain/zero/1.0/) in September 2020. Data Collection AB, Joel Palmius, Jonas Hauquier, original target by Manuel Bastioni. Attribution optional. Morph applied, scaled to metres, reshaped, clothed, equipped, rigged with custom skin weights and exported as models/scout.glb. Pack and locomotion authored in avatar.js.
 - Three.js r160 examples/jsm [GLTFLoader](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/loaders/GLTFLoader.js), [BufferGeometryUtils](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/BufferGeometryUtils.js), [SkeletonUtils](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/SkeletonUtils.js) under vendor. MIT, notice in vendor/LICENSE. Trailing whitespace trimmed.
+
+Source checksums (SHA-256) for future art passes
+
+| Source | SHA-256 |
+| --- | --- |
+| HM08 base.obj | `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c` |
+| caucasian-male-young.target | `70e228ba7164737dae664454394536fc5935fa48d333c1a97d77e2dc6eacc5f5` |
+
+Vehicle bodywork, wheels, portable equipment and weapons in V43 use original in-project geometry, vertex colours and shaders. They introduce no asset downloads or runtime services.

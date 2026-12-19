@@ -50,6 +50,19 @@ render='''([key,a,b,fov])=>{const c=g.camera,w=g.world;const hero=key==='04-hero
  g.player.rig.root.visible=hero||key==='11-side';
  c.position.set(...a);c.fov=fov;c.updateProjectionMatrix();c.lookAt(...b);
  for(let i=0;i<10;i++)w.updateStreaming(c.position,true);
+ if(key==='motor'){
+   const car=g.fleet.find(car=>car.name==='Royal')||g.fleet[0],p=car.position;
+   c.position.set(p.x+4.4,p.y+1.85,p.z-4.85);c.lookAt(p.x,p.y+1,p.z);
+   w.updateStreaming(c.position,true);
+ }
+ if(['rifle','pistol'].includes(key)){
+   const player=g.player;
+   player.pickupWeapon(key==='rifle'?'m4':'pistol');
+   if(key==='rifle'&&player.currentWeaponState.id!=='m4')throw Error('M4 not active');
+   player.equipMesh();
+   g.toggleCamera();g.updateCamera(.016,true);
+   if(g.cameraMode!=='first'){g.toggleCamera();g.updateCamera(.016,true);}
+ }
  g.lootManager.update(.01,c.position,g.player.gear);
  r.render(g.scene,c);syncGPU();return {...stats(),xyz:c.position.toArray(),orientation:c.quaternion.toArray(),fov}}'''
 if __name__=='__main__':
@@ -58,6 +71,11 @@ if __name__=='__main__':
   data={'boot':p.evaluate(boot),'errors':errors};print(data)
   if not Path(__file__).with_name('cameras.json').exists():Path(__file__).with_name('cameras.json').write_text(json.dumps(p.evaluate(cameras),indent=2))
   cams=json.loads(Path(__file__).with_name('cameras.json').read_text())
+  if os.getenv('DETAILS')=='1':
+   # These inspections use the same spawn and start from the intersection.
+   view=[[-38,64,-4],[-20,20,-10],59]
+   cams={key:view for key in ['intersection','motor','pistol','rifle']}
+   cams['motor']=[[2,23,78],[9,21,79],48]
   if os.getenv('BENCH','1')=='1':
    data['bench']=p.evaluate(bench,int(os.getenv('COUNT','12')));print('bench',data['bench'])
   for key in sys.argv[2:] or cams:
