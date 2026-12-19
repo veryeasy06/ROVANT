@@ -1,3 +1,4 @@
+import {prepareSurfaces} from './surfaces.js';
 import {setupPreferences} from './preferences.js';
 
 import * as THREE from 'three';
@@ -1152,6 +1153,11 @@ class ROVANTGame {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
+  try {await prepareSurfaces();}
+  catch(error){
+    document.querySelector('#loading-screen .subtitle').textContent='تعذّر تحميل الخامات. أعد فتح اللعبة وأنت متصل.';
+    throw error;
+  }
   new ROVANTGame();
 });

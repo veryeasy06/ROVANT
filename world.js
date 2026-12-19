@@ -152,11 +152,9 @@ export class IslandWorld {
 
   setupLighting() {
     this.scene.background = new THREE.Color(0xb0dcff);
-    this.scene.fog = new THREE.Fog(0xa5c8ed,80,1950);
+    this.scene.fog = new THREE.Fog(0xb6dbf8,125,2440);
     this.scene.add(new THREE.HemisphereLight(0xe4f1ff,0xb5a790,1.79));
-    this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,48),new THREE.MeshBasicMaterial({
-      side:THREE.BackSide,map:daylight(this),fog:false,depthWrite:false
-    }));
+    this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,40),daylight());
     this.sky.renderOrder=-10;
     this.scene.add(this.sky);
 
@@ -2262,6 +2260,7 @@ export class IslandWorld {
     mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
   }
   updateStreaming(pos,force=false){
+    this.sky.material.map.offset.x=.27+(performance.now()*.00000072)%1;
     this.sky.position.set(pos.x,pos.y,pos.z);
     this.sun.target.position.set(pos.x,pos.y,pos.z);
     this.sun.position.copy(this.sun.target.position).add(this.sunVector);

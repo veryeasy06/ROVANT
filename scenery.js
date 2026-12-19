@@ -1,36 +1,24 @@
 import * as THREE from 'three';
+import {surface} from './surfaces.js';
 
-// Bake the daylight gradient and layered cloud noise once, off the frame loop.
-export function daylight(world){
-  const w=1536,h=512,rgba=new Uint8Array(w*h*4);
-  const smooth=(a,b,x)=>world.smooth(a,b,x);
-  for(let j=0;j<h;j++){
-    const y=Math.sin((j/h-.5)*Math.PI);
-    const v=1-Math.exp(-3.45*Math.max(0,y));
-    const bottom=[176,220,255],top=[27,108,215];
-    const fade=smooth(.04,.2,y)*(1-smooth(.57,.86,y));
-    for(let i=0;i<w;i++){
-      let cloud=0;
-      if(fade>0){
-        const noise=(s,t,k)=>{
-          const x=i/w*s,z=y*t;
-          return x>s-1?THREE.MathUtils.lerp(world.terrainNoise(x,z,k),
-            world.terrainNoise(x-s,z,k),smooth(s-1,s,x)):world.terrainNoise(x,z,k);
-        };
-        const f=noise(21,12,51)*.44+noise(51,31,72)*.27+noise(103,64,37)*.17+
-          noise(207,109,18)*.08+noise(427,204,6)*.04;
-        cloud=fade*(.28*smooth(.53,.69,f)+.59*smooth(.63,.8,f));
-      }
-      const k=(j*w+i)*4;
-      for(let c=0;c<3;c++)rgba[k+c]=THREE.MathUtils.lerp(bottom[c]+(top[c]-bottom[c])*v,250+c*2,cloud);
-      rgba[k+3]=255;
-    }
-  }
-  const tex=new THREE.DataTexture(rgba,w,h);
-  tex.colorSpace=THREE.SRGBColorSpace;
-  tex.minFilter=tex.magFilter=THREE.LinearFilter;
-  tex.wrapS=THREE.RepeatWrapping;tex.needsUpdate=true;
-  return tex;
+// Use a real sky as cloud cover. Keep the solar disk fixed to the light,
+// independent of the slow azimuthal drift of the clouds.
+export function daylight(){
+  const sky=surface('day');
+  sky.wrapT=THREE.ClampToEdgeWrapping;
+  const mat=new THREE.MeshBasicMaterial({
+    side:THREE.BackSide,map:sky,fog:false,depthWrite:false,toneMapped:false
+  });
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      float elevation = max(0.,vMapUv.y-.5);
+      vec3 cloud = texture2D(map,vec2(vMapUv.x,.5+elevation)).rgb;
+      float cover = smoothstep(.24,.94,cloud.r) * smoothstep(.003,.049,elevation);
+      vec3 sky = mix(vec3(.47,.71,.94),vec3(.021,.165,.58),1.-exp(-10.*elevation));
+      diffuseColor.rgb = mix(sky,mix(vec3(.52,.66,.83),vec3(1.,.99,.97),cloud.g),cover*.90);
+    `);
+  };
+  return mat;
 }
 
 // Individual leaves share a single cut-out texture across all canopy clusters.
