@@ -153,7 +153,7 @@ class ROVANTGame {
     for(const [label,fn] of [['محرر F2',()=>this.editor.active?this.editor.close():this.editor.open()],['طيران F9',()=>{this.editor.close();this.adminKey('F9');}],['كاميرا F7',()=>{this.editor.close();this.adminKey('F7');}],['تصادم F10',()=>this.adminKey('F10')],['بوتات F6',()=>this.adminKey('F6')],['زون F4',()=>this.adminKey('F4')],['سرعة +',()=>this.adminKey('Equal')],['سرعة −',()=>this.adminKey('Minus')],['خروج F8',()=>this.adminKey('F8')]]){
       const b=document.createElement('button');b.textContent=label;b.dataset.adminAction=label;b.onclick=()=>{this.keys={};fn();};this.adminPanel.querySelector('.grid').append(b);
     }
-    const atlas=document.getElementById('atlas');
+    const atlas=this.atlas=document.getElementById('atlas');
     document.getElementById('open-atlas').onclick=()=>{
       if(this.mode!=='battle'||this.paused||this.editor.active||this.winUntil)return;
       if(!this.ui.openAtlas(this.player,this.safeZone))return;
@@ -161,10 +161,11 @@ class ROVANTGame {
       this.keys={};
       this.isFiring=false;
       this.moveInput={x:0,y:0};
-      this.paused=true;
     };
+    // The close event may arrive a frame after the dialog has disappeared.
+    // Read .open directly so the next keyboard action is never swallowed.
     atlas.onclose=()=>{
-      this.paused=false;
+      if(atlas.open)return;
       document.getElementById('atlas-canvas').onclick=null;
       document.getElementById('clear-pin').onclick=null;
       document.getElementById('open-atlas').blur();
@@ -447,7 +448,7 @@ class ROVANTGame {
     yield* this.world.buildStages();
     yield [90,'تجهيز اللاعبين والمركبات'];
     this.editor.restore();
-    this.world.updateStreaming({x:0,y:0,z:24},true);
+    this.world.updateStreaming({x:0,y:0,z:0},true);
     this.safeZone = new SafeZone(this.scene);
 
     this.player = new PlayerController(this.scene, this.selectedCharacter);
@@ -529,12 +530,11 @@ class ROVANTGame {
 
     window.addEventListener('keydown', (e) => {
       if(e.code==='KeyM'&&!e.repeat){
-        const atlas=document.getElementById('atlas');
-        if(atlas.open)atlas.close();
+        if(this.atlas.open)this.atlas.close();
         else document.getElementById('open-atlas').click();
         return;
       }
-      if(this.paused)return;
+      if(this.paused||this.atlas.open)return;
       if(this.winUntil&&e.code==='Escape'){this.endMatch(true);return;}
       if(this.editor.key(e))return;
       this.keys[e.code] = true;
@@ -949,7 +949,7 @@ class ROVANTGame {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
 
-    if (this.mode === 'loading' || this.paused || this.mode === 'ended') {
+    if (this.mode === 'loading' || this.paused || this.atlas.open || this.mode === 'ended') {
       this.lastTime=now;
       return;
     }

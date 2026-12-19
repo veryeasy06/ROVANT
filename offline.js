@@ -1,6 +1,6 @@
 // Cache this release as a unit. Network-first avoids stale development previews.
 const prefix='rovant-41:'+self.registration.scope+':';
-const cacheName=prefix+'03';
+const cacheName=prefix+'04';
 const files=['./','index.html','style.css','rovant.png','vendor/build/three.module.min.js',
   ...'preferences controls atlas routes audio editor enemies interface inventory main player safezone vehicles weapons world'.split(' ').map(n=>n+'.js')];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
