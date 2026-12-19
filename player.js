@@ -1,3 +1,4 @@
+import {human,animateHuman} from './avatar.js';
 import {clearEquipment} from './performance.js';
 
 import * as THREE from 'three';
@@ -52,7 +53,9 @@ export const CHARACTERS = [
 
 // Each articulated section is one coloured mesh, shared by all bots in that outfit.
 const outfits = new Map();
-export function buildCharacterRig(config, castShadow = true) {
+export function buildCharacterRig(config, castShadow = true, detailed=true) {
+  const skin=detailed&&human(config,castShadow);
+  if(skin)return skin;
   const cached=outfits.get(config.id);
   if(cached){
     const root=cached.clone();
@@ -219,6 +222,7 @@ function rigBones(root){
 }
 
 export function poseCharacter(rig,phase,stride,sprint,crouch,aim){
+  if(rig.mixer)return animateHuman(rig,phase,stride,sprint,crouch,aim);
   const wave=Math.sin(phase)*stride;
   const swing=wave*(sprint?.63:aim?.25:.41);
   const bend=crouch*.89;
@@ -745,9 +749,12 @@ export class PlayerController {
     const turn=Math.sin(this.yaw-(this.previousYaw??this.yaw));
     this.previousYaw=this.yaw;
     this.lean=damp(this.lean||0,THREE.MathUtils.clamp(turn,-.12,.12)-moveInput.x*.063,9,dt);
-    poseCharacter(this.rig,this.animTime,this.stride,sprint,this.crouch,this.isAiming);
+    if(this.rig.mixer){
+      animateHuman(this.rig,this.animTime,this.stride,sprint,this.crouch,this.isAiming,this.air,this.prone);
+      this.rig.pelvis.position.y-=this.landing;
+    }else poseCharacter(this.rig,this.animTime,this.stride,sprint,this.crouch,this.isAiming);
     this.rig.torso.rotation.z=this.lean;
-    this.rig.torso.position.y-=this.landing;
+    if(!this.rig.mixer)this.rig.torso.position.y-=this.landing;
     this.rig.leftLeg.rotation.x+=this.air*.48;
     this.rig.rightShin.rotation.x-=this.air*.66;
     const strafe=Math.sin(this.animTime)*this.stride*moveInput.x*.26;
@@ -760,7 +767,7 @@ export class PlayerController {
     rig.root.position.y+=.26*this.prone;
     rig.root.translateY(-.88*this.prone);
     rig.headGroup.rotation.x=lean*.82;
-    if(this.prone>.001){
+    if(this.prone>.001&&!rig.mixer){
       rig.rightArm.rotation.x+=lean*1.02;
       rig.leftArm.rotation.x+=lean*1.05;
       rig.weaponMount.rotation.x=lean-rig.rightArm.rotation.x-rig.torso.rotation.x;

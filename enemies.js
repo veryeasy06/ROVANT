@@ -123,7 +123,7 @@ export class EnemyManager {
     const weaponKeys=Object.keys(WEAPON_CATALOG);
     for (let i = 0; i < count; i++) {
       const charTemplate = CHARACTERS[(i + 1) % CHARACTERS.length];
-      const rig = buildCharacterRig(charTemplate, true);
+      const rig = buildCharacterRig(charTemplate, true, this.world.quality==='ultra'||this.world.quality==='high');
 
       const weaponId = weaponKeys[i % weaponKeys.length];
       const wMesh = createWeaponMesh(weaponId);

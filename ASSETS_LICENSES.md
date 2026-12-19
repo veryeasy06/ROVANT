@@ -1,4 +1,4 @@
-# ROVANT V42 · Asset register
+# ROVANT V43 · Asset register
 Three.js r160 is bundled unmodified in vendor/build/three.module.min.js. Copyright Three.js Authors, MIT. The notice is included in vendor/LICENSE.
 
 ## Poly Haven
@@ -23,3 +23,7 @@ Each source uses the same CC0 terms. The atlas combines eight 512-pixel cells fr
 ## V43 · Field detail
 
 [Grass Ground](https://polyhaven.com/a/grass_ground), [Rock Face 03](https://polyhaven.com/a/rock_face_03), [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01) from Poly Haven, CC0 1.0. 1k roughness maps checked against the source manifest and packed in the RGB channels of rough.webp at 512². No attribution required. Plant cards, branch patterns and field meshes generated locally.
+
+### Scout model and animation
+- [MakeHuman HM08](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) and [young adult male target](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-male-young.target). Both source headers explicitly dedicate these assets to [CC0](https://creativecommons.org/publicdomain/zero/1.0/) in September 2020. Data Collection AB, Joel Palmius, Jonas Hauquier, original target by Manuel Bastioni. Attribution optional. Morph applied, scaled to metres, reshaped, clothed, equipped, rigged with custom skin weights and exported as models/scout.glb. Pack and locomotion authored in avatar.js.
+- Three.js r160 examples/jsm [GLTFLoader](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/loaders/GLTFLoader.js), [BufferGeometryUtils](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/BufferGeometryUtils.js), [SkeletonUtils](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/SkeletonUtils.js) under vendor. MIT, notice in vendor/LICENSE. Trailing whitespace trimmed.

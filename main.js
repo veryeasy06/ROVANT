@@ -1,3 +1,4 @@
+import {prepareAvatar} from './avatar.js';
 import {PerformanceMonitor} from './performance.js';
 import {contactPatch} from './lighting.js';
 import {prepareSurfaces} from './surfaces.js';
@@ -313,6 +314,7 @@ class ROVANTGame {
     const resources = new Set();
     const collect = obj => {
       if (obj.geometry) resources.add(obj.geometry);
+      if(obj.isSkinnedMesh)resources.add(obj.skeleton);
       if(obj.userData.far){
         resources.add(obj.userData.near);
         resources.add(obj.userData.far);
@@ -394,6 +396,7 @@ class ROVANTGame {
   buildLobbyShowcase() {
     if (this.lobbyRig) {
       this.lobbyRig.root.traverse(node=>{
+        if(node.isSkinnedMesh)node.skeleton.dispose();
         if(node.isMesh){node.geometry.dispose();node.material.dispose();}
       });
       this.lobbyRig.root.removeFromParent();
@@ -1191,7 +1194,7 @@ class ROVANTGame {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  try {await prepareSurfaces();}
+  try {await Promise.all([prepareSurfaces(),prepareAvatar()]);}
   catch(error){
     document.querySelector('#loading-screen .subtitle').textContent='تعذّر تحميل الخامات. أعد فتح اللعبة وأنت متصل.';
     throw error;

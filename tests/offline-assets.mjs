@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const listeners={};
-const scope='https://local.invalid/v42/';
+const scope='https://local.invalid/v43/';
 let urls;
 const sandbox={
   URL,
@@ -27,7 +27,7 @@ for(const path of urls){
 for(const path of fs.readdirSync('.').filter(f=>f.endsWith('.js')&&f!=='offline.js')){
   assert.ok(urls.includes(path),'missing module '+path);
 }
-for(const path of fs.readdirSync('textures')){
-  assert.ok(urls.includes('textures/'+path),'missing texture '+path);
+for(const folder of ['models','vendor/loaders','vendor/utils','textures'])for(const path of fs.readdirSync(folder)){
+  assert.ok(urls.includes(folder+'/'+path),'missing texture '+path);
 }
 console.log('Local service worker precache verified,',urls.length,'entries');

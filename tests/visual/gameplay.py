@@ -8,6 +8,10 @@ with sync_playwright() as pw:
     result['play']=p.evaluate("""()=>{
       const player=g.player,w=g.world;
       const initial=player.position.clone();
+      const rig=player.rig;
+      if(!rig.body?.isSkinnedMesh||rig.body.skeleton.bones.length!==13||rig.actions.length!==5)
+        throw Error('Scout did not load');
+      const initialPose=rig.leftLeg.quaternion.clone();
       g.keys.KeyW=true;
       for(let i=0;i<3;i++){
         g.lastTime=performance.now()-40;
@@ -15,6 +19,7 @@ with sync_playwright() as pw:
       }
       g.keys.KeyW=false;
       const travel=initial.distanceTo(player.position);
+      if(!(rig.leftLeg.quaternion.angleTo(initialPose)>0))throw Error('Static stride');
       g.toggleCamera();g.updateCamera(.016,true);
       const first=g.cameraMode==='first'&&player.firstPersonRig.visible;
       g.toggleCamera();g.updateCamera(.016,true);

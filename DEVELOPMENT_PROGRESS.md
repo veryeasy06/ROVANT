@@ -93,3 +93,8 @@
 رُسمت الغابة والدوار والأرض في Chromium على MEDIUM مع 215 بيتاً بلا أخطاء. عشرة نماذج بمستويي هندسة. سيُفحص عددها داخل الجولة. التالي الشخصية.
 
 الملفات: vegetation.js world.js tests/visual/gameplay.py
+
+## V43.04 | Skin the MakeHuman scout and blend gait cycles by travelled distance
+عمل نموذج GLB مستقل للشخصية مع خمسة مقاطع مدمجة في AnimationMixer. أصلحت امتداد أصابع القفاز بعد مراجعة الخلف والجانب، وأعدت التصوير. نجح جرد أوفلاين 49 ملفاً. الزحف وتصويب اليدين تقريبيان ولا يوجد IK. التالي تفاصيل الحي.
+
+الملفات: avatar.js player.js main.js enemies.js vendor/utils/BufferGeometryUtils.js vendor/utils/SkeletonUtils.js vendor/loaders/GLTFLoader.js models/scout.glb offline.js ASSETS_LICENSES.md tests/offline-assets.mjs tests/visual/gameplay.py
