@@ -1,7 +1,7 @@
 import {meadow} from './meadow.js';
 import {fold} from './relief.js';
 import {profiles} from './profiles.js';
-import {waterSurface,shoreline} from './water.js';
+import {waterSurface,shoreline,banks} from './water.js';
 import {nursery} from './vegetation.js';
 import {surface} from './surfaces.js';
 import {terrainMaterial,habitat} from './terrain.js';
@@ -532,19 +532,23 @@ export class IslandWorld {
   buildTerrainAndWater(){
     this.waterClock={value:0};
     const waterMat=waterSurface(this);
-    const sea=shoreline(new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE),()=>0);
+    const n=({low:48,medium:96,high:144,ultra:192})[this.quality];
+    const seaGrid=new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE,n,n);
+    seaGrid.rotateX(-Math.PI/2);
+    const sea=shoreline(seaGrid,(x,z)=>this.smooth(-2,2,this.baseLandHeight(x,z)));
     const water=new THREE.Mesh(sea,waterMat);
-    water.rotation.x=-Math.PI/2;
+
     this.scene.add(water);
     for(const r of this.streams){
-      const g=new THREE.PlaneGeometry(75,r.len+4,12,2);
+      const g=new THREE.PlaneGeometry(75,r.len+4,12,Math.ceil(r.len/18));
       g.rotateX(-Math.PI/2);
-      shoreline(g,x=>this.smooth(19,37.5,Math.abs(x)));
+
       const p=g.attributes.position;
       for(let i=0;i<p.count;i++){
         const a=p.getX(i),b=p.getZ(i)+r.len/2;
         p.setXYZ(i,r.ax+r.dx*b+r.dz*a,r.y0+(r.y1-r.y0)*b/r.len,r.az+r.dz*b-r.dx*a);
       }
+      shoreline(g,(x,z,i)=>1-this.smooth(0,5,p.getY(i)-this.renderedHeight(x,z)));
       g.computeVertexNormals();
       this.scene.add(new THREE.Mesh(g,waterMat));
       if(r.fall){
@@ -565,7 +569,7 @@ export class IslandWorld {
         indices.push(0,1+(i+1)%count,1+i);
       }
       g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
-      shoreline(g,(u,v,i)=>i===0?0:.74);
+      shoreline(g,(u,v,i)=>i===0?0:.99);
       this.scene.add(new THREE.Mesh(g,waterMat));
     }
   }
@@ -2053,7 +2057,7 @@ export class IslandWorld {
     const geo=new THREE.IcosahedronGeometry(1,1),p=geo.attributes.position;
     for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),f=1+.16*Math.sin(x*13+y*9+z*7);p.setXYZ(i,x*f,y*f,z*f);}
     geo.computeVertexNormals();
-    const rocks=this.natureBatch(geo,0xffffff,n,true);
+    const rocks=this.natureBatch(geo,0xffffff,n+1100,true);
     rocks.material.map=surface('cliff',false);
     rocks.material.map.repeat.set(3,2);
     for(let i=0,k=0;i<n*8&&k<n;i++){
@@ -2064,6 +2068,7 @@ export class IslandWorld {
       this.natureInstance(rocks,x,y+sy*.35,z,sx,sy,sz,0,this.random()*6.28,0,col);
       if(size>=1.1)this.natureObstacle(x,y-sy,z,r,sy*2.2,true);k++;
     }
+    banks(this,rocks);
   }
 
   buildGroundDetails(){

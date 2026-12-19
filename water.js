@@ -25,12 +25,16 @@ export function waterSurface(w){
     transparent:!cheap,opacity:1,side:THREE.FrontSide});
   mat.onBeforeCompile=s=>{
     s.uniforms.elapsed=w.waterClock;
+    if(!cheap){
+      s.uniforms.cloudAtlas={value:w.sky.material.map};
+      s.uniforms.skyDrift={value:w.sky.material.map.offset};
+    }
     s.uniforms.sunDir={value:w.sunVector.clone().normalize()};
     s.vertexShader='attribute float shelf; varying float bank; varying vec3 waterPoint;\n'+
       s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         waterPoint=(modelMatrix*vec4(position,1.)).xyz;
         bank=shelf;`);
-    s.fragmentShader='varying vec3 waterPoint; varying float bank; uniform vec3 sunDir; uniform float elapsed;\n'+
+    s.fragmentShader='uniform sampler2D cloudAtlas; uniform vec2 skyDrift; varying vec3 waterPoint; varying float bank; uniform vec3 sunDir; uniform float elapsed;\n'+
       s.fragmentShader.replace('#include <map_fragment>',`
         vec2 q=waterPoint.xz+.43*sin(waterPoint.zx*.25+elapsed*.13);
         vec2 slope;
@@ -44,12 +48,22 @@ export function waterSurface(w){
         vec3 viewDirWorld=normalize(cameraPosition-waterPoint);
         vec3 ripple=normalize(vec3(slope.x,1.,slope.y));
         float f=pow(1.-clamp(dot(viewDirWorld,ripple),0.,1.),4.);
-        vec3 tint=mix(vec3(.011,.10,.195),vec3(.067,.353,.331),bank);
-        diffuseColor.rgb=mix(tint,vec3(.225,.451,.713),f*.79);
-        diffuseColor.a=1.-bank*.34;
-        float sparkle=max(0.,dot(reflect(-viewDirWorld,ripple),sunDir));
-        diffuseColor.rgb+=vec3(1.,.92,.65)*pow(sparkle,175.)*1.6;
-        diffuseColor.rgb+=vec3(.43,.55,.58)*smoothstep(.86,1.12,bank+slope.x);
+        vec3 mirror=reflect(-viewDirWorld,ripple);
+        vec3 sky=mix(vec3(.39,.64,.87),vec3(.043,.23,.59),smoothstep(.01,.53,mirror.y));
+        #ifdef USE_MAP
+          vec2 sphere=vec2(atan(mirror.z,-mirror.x)*.159155,.5+asin(clamp(mirror.y,0.,1.))*.31831);
+          float cloud=texture2D(cloudAtlas,sphere+skyDrift).r;
+          sky=mix(sky,vec3(.78,.89,1.),smoothstep(.11,.74,cloud)*.81);
+          sky=mix(sky,vec3(.066,.137,.103),bank*.57*(1.-smoothstep(-.06,.15,mirror.y)));
+        #endif
+        float shallow=smoothstep(.22,1.,bank);
+        vec3 tint=mix(vec3(.013,.115,.238),vec3(.052,.319,.287),shallow);
+        diffuseColor.rgb=mix(tint,sky,.16+f*.62);
+        diffuseColor.a=1.-shallow*.45;
+        float sparkle=max(0.,dot(mirror,sunDir));
+        diffuseColor.rgb+=vec3(1.,.94,.72)*(pow(sparkle,188.)*1.63+pow(sparkle,32.)*.11);
+        float crest=.05*sin(q.x*.98+elapsed*.7+q.y*.52)+slope.x*.45;
+        diffuseColor.rgb+=vec3(.33,.49,.53)*smoothstep(.88,1.046,bank+crest);
       `).replace('#include <normal_fragment_maps>','normal=normalize(mat3(viewMatrix)*ripple);');
   };
   return mat;
@@ -61,4 +75,24 @@ export function shoreline(g,weight){
   for(let i=0;i<p.count;i++)shelf[i]=weight(p.getX(i),p.getZ(i),i);
   g.setAttribute('shelf',new THREE.BufferAttribute(shelf,1));
   return g;
+}
+
+// Irregular clusters at the waterline, independent of gameplay randomness.
+export function banks(w,stones){
+  const tint=new THREE.Color(0x938b78);
+  for(const r of w.streams){
+    for(let i=9;i<r.len;i+=w.quality==='low'?17:8){
+      for(const sign of [-1,1]){
+        const t=w.terrainNoise(r.ax+i,sign*r.az+sign,804);
+        if(t<.38)continue;
+        const a=sign*(30+13*t);
+        const x=r.ax+r.dx*i+r.dz*a,z=r.az+r.dz*i-r.dx*a;
+        if(w.isNearRoad(x,z,4)||w.isNearBuildings(x,z,4)||!w.natureClear(x,z,1))continue;
+        const y=w.renderedHeight(x,z),level=r.y0+(r.y1-r.y0)*i/r.len;
+        if(y<level-1||y>level+3)continue;
+        if(y>level+.36&&t>.78)w.plant(9,x,y,z,.92,1.48);
+        else w.natureInstance(stones,x,y+.08,z,1.25*t,t*.67,t*1.36,0,i,0,tint);
+      }
+    }
+  }
 }
