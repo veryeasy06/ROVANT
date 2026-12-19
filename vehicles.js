@@ -131,7 +131,7 @@ export class RoyalVehicle {
   }
 
   enter(player, sound) {
-    player.isAiming=false;
+    player.isAiming=player.isProne=player.isCrouching=false;
     this.driver = player;
     player.inVehicle = true;
     if (sound) sound.playCarEnter();

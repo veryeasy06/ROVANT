@@ -122,20 +122,25 @@ export function buildCharacterRig(config, castShadow = true) {
   });
   const pack=bone(torso,'pack',0,.02,.13);
   section(pack,(oval,box)=>{
-    oval(0x313c41,0,0,.07,.16,.208,.092);
-    box(black,0,.003,.122,.237,.285,.063);
-    oval(webbing,0,.123,.111,.147,.069,.066);
-    box(leather,0,-.105,.157,.228,.081,.05);
+    oval(0x44482f,0,0,.07,.202,.254,.127);
+    oval(0x696941,0,.036,.127,.176,.185,.078);
     for(const side of [-1,1]){
-      box(black,side*.088,.005,.168,.022,.318,.026);
-      box(0xae9672,side*.088,.087,.185,.032,.025,.012);
+      oval(webbing,side*.164,-.065,.108,.054,.114,.068);
+      box(black,side*.17,-.054,.161,.055,.021,.018);
+    }
+    box(0x535234,0,.003,.179,.249,.27,.072);
+    oval(webbing,0,.131,.134,.165,.084,.085);
+    box(0x393e29,0,-.105,.209,.249,.081,.05);
+    for(const side of [-1,1]){
+      box(black,side*.088,.005,.222,.022,.318,.026);
+      box(0xae9672,side*.088,.087,.236,.032,.025,.012);
     }
     // Gold R on the back panel.
-    box(gold,-.041,.018,.162,.019,.112,.012);
-    box(gold,0,.067,.162,.098,.018,.012);
-    box(gold,.038,.038,.162,.018,.056,.012);
-    box(gold,0,.014,.162,.09,.017,.012);
-    box(gold,.024,-.014,.162,.018,.077,.012,0,0,.7);
+    box(gold,-.041,.018,.22,.019,.112,.012);
+    box(gold,0,.067,.22,.098,.018,.012);
+    box(gold,.038,.038,.22,.018,.056,.012);
+    box(gold,0,.014,.22,.09,.017,.012);
+    box(gold,.024,-.014,.22,.018,.077,.012,0,0,.7);
   });
   const head=bone(torso,'headGroup',0,.404,-.021);
   section(head,(oval,box,profile)=>{
@@ -144,7 +149,9 @@ export function buildCharacterRig(config, castShadow = true) {
     oval(0x323739,0,.04,.022,.122,.122,.129);
     oval(0x1e323e,0,.018,-.101,.125,.049,.054);
     for(const s of [-1,1]){
-      oval(black,s*.113,0,.013,.027,.063,.047);
+      oval(black,s*.118,0,.013,.037,.073,.054);
+      oval(0x393c40,s*.14,0,.013,.021,.053,.042);
+      box(black,s*.123,.068,.008,.019,.096,.038,0,0,s*.18);
       box(gold,s*.055,.038,-.147,.059,.009,.006,0,0,-s*.09);
     }
     if(config.hasCrown){
@@ -459,6 +466,8 @@ export class PlayerController {
 
     this.isGrounded = true;
     this.isCrouching = false;
+    this.isProne=false;
+    this.grenades=2;
     this.isSprinting = false;
     this.isAiming = false;
     this.gear={bag:0,helmet:0,armor:0,scope:0,mag:0};
@@ -676,7 +685,8 @@ export class PlayerController {
 
     let speed = 7.2 * this.charConfig.speedBonus;
 
-    if (this.isCrouching) {
+    if(this.isProne)speed*=.22;
+    else if (this.isCrouching) {
       speed *= 0.55;
     } else if (this.isSprinting && isMoving && !this.isAiming) {
       speed *= 1.48;
@@ -688,7 +698,7 @@ export class PlayerController {
     this.velocity.z = moveDir.z * speed;
 
     const steps=Math.max(1,Math.ceil(Math.max(Math.hypot(this.velocity.x,this.velocity.z)*dt/.10,dt/.01)));
-    const body=this.isCrouching?1.25:1.8, radius=.34;
+    const body=this.isProne?.62:this.isCrouching?1.25:1.8, radius=.34;
     for(let i=0;i<steps;i++){
       const t=dt/steps, oldY=this.position.y, grounded=this.isGrounded;
       const step=grounded&&this.velocity.y<=0?.38:0;
@@ -726,10 +736,24 @@ export class PlayerController {
     this.stride=THREE.MathUtils.damp(this.stride||0,isMoving?1:0,12,dt);
     this.crouch=THREE.MathUtils.damp(this.crouch||0,this.isCrouching?1:0,16,dt);
     poseCharacter(this.rig,this.animTime,this.stride,this.isSprinting,this.crouch,this.isAiming);
+    this.prone=THREE.MathUtils.damp(this.prone||0,this.isProne?1:0,16,dt);
+    const lean=this.prone*Math.PI/2,rig=this.rig;
+    rig.root.rotation.order='YXZ';
+    rig.root.rotation.x=-lean;
+    rig.root.position.y+=.26*this.prone;
+    rig.root.translateY(-.88*this.prone);
+    rig.headGroup.rotation.x=lean*.82;
+    if(this.prone>.001){
+      rig.rightArm.rotation.x+=lean*1.02;
+      rig.leftArm.rotation.x+=lean*1.05;
+      rig.weaponMount.rotation.x=lean-rig.rightArm.rotation.x-rig.torso.rotation.x;
+      rig.leftLeg.rotation.x*=1-this.prone;
+      rig.rightLeg.rotation.x*=1-this.prone;
+    }
     this.rig.rightArm.rotation.x+=this.recoilOffset*2.4;
     this.rig.helmet.visible=this.gear.helmet>0;
     this.rig.armor.visible=this.gear.armor>0;
-    this.rig.pack.scale.setScalar(.78+.13*this.gear.bag);
+    this.rig.pack.scale.setScalar(.97+.08*this.gear.bag);
     if(isMoving&&this.isGrounded&&sound)sound.playFootstep(dt,this.isSprinting);
 
     // حركة السلاح واليدين كمجموعة واحدة
@@ -760,7 +784,19 @@ export class PlayerController {
     }
   }
 
+  get eyeHeight(){return this.isProne?.43:this.isCrouching?1.12:1.58;}
+
+  changeStance(mode,world){
+    if(!this.isGrounded||this.inVehicle)return;
+    const prone=mode==='prone'&&!this.isProne;
+    const crouch=mode==='crouch'&&!this.isCrouching;
+    const {x,y,z}=this.position;
+    if(world.playerBlocked(x,z,y,.34,prone?.62:crouch?1.25:1.8,.38))return;
+    this.isProne=prone;this.isCrouching=crouch;this.isSprinting=false;
+  }
+
   jump() {
+    if(this.isProne){this.isProne=false;this.isCrouching=true;return;}
     if (this.isGrounded && !this.inVehicle) {
       this.velocity.y = 9.5;
       this.isGrounded = false;

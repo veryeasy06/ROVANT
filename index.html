@@ -194,19 +194,25 @@
 
   <div id="battle-hud" class="hidden">
     <div class="hud-top">
-      <button id="open-atlas" class="minimap-wrapper" title="خريطة الجزر (M)" aria-label="خريطة الجزر">
-        <canvas id="minimap-canvas" width="130" height="130"></canvas>
-        <span id="zone-timer-badge" class="zone-badge">المنطقة 01:30</span>
-      </button>
-
-      <div class="match-stats-bar">
-        <div class="stat-pill"><span class="label">الأحياء</span><strong id="hud-alive">36</strong></div>
-        <div class="stat-pill gold"><span class="label">الإقصاءات</span><strong id="hud-kills">0</strong></div>
-        <div class="stat-pill"><span class="label">الوقت</span><strong id="hud-timer">00:00</strong></div>
-        <button id="btn-pause-match" class="hud-mini-btn">⏸️</button>
+      <div class="round-info">
+        <div class="round-brand"><svg viewBox="0 0 48 38" aria-hidden="true"><path d="M1 3h37l7 7-4 9-10 4 12 13H30L15 17h17l3-6H9Z M9 13h9l-6 23H2Z"/></svg>ROVANT</div>
+        <div class="match-stats-bar">
+          <div class="stat-pill"><span>اللاعبون</span><strong id="hud-alive">36</strong></div>
+          <div class="stat-pill"><span>القتلات</span><strong id="hud-kills">0</strong></div>
+          <time id="hud-timer" title="وقت الجولة">00:00</time>
+        </div>
       </div>
+      <canvas id="compass" width="980" height="80" role="img" aria-label="بوصلة"></canvas>
+      <button id="open-atlas" class="minimap-wrapper" title="خريطة الجزر (M)" aria-label="خريطة الجزر">
+        <canvas id="minimap-canvas" width="320" height="320"></canvas>
+      </button>
+      <div class="map-tools">
+        <button id="btn-pause-match" title="إيقاف وإعدادات" aria-label="إيقاف وإعدادات"></button>
+        <button id="round-sound" title="الصوت" aria-label="الصوت"></button>
+        <button id="btn-camera" title="تبديل المنظور" aria-label="تبديل المنظور"></button>
+      </div>
+      <div class="zone-badge"><svg viewBox="0 0 24 24"><path fill="#ff3543" d="M12 1 24 22H0Z"/><path stroke="#111" stroke-width="2.4" d="M12 8v7m0 2v2"/></svg><span id="zone-timer-badge"></span></div>
     </div>
-
     <div id="zone-warning" class="center-banner hidden">⚠️ المنطقة الآمنة تتقلص! تحرك نحو الدائرة الزرقاء</div>
     <div id="kill-feed" class="kill-feed"></div>
     <div id="damage-direction" class="damage-indicator hidden">▲</div>
@@ -220,12 +226,12 @@
     <div class="hud-status-bottom">
       <div class="bars-container">
         <div class="bar-row">
-          <span class="bar-icon">🛡️</span>
+          <svg viewBox="0 0 24 24"><path fill="#4aa8f3" stroke="white" stroke-width="2" d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><path fill="white" d="M12 5 6 7v4q0 5 6 8Z"/></svg>
           <div class="bar-track"><div id="hud-shield-bar" class="bar-fill shield" style="width: 50%"></div></div>
           <span id="hud-shield-text" class="bar-num">50</span>
         </div>
         <div class="bar-row">
-          <span class="bar-icon">❤️</span>
+          <svg viewBox="0 0 24 24"><path stroke="#ff303b" stroke-width="1.6" fill="white" d="M9 1h6v8h8v6h-8v8H9v-8H1V9h8Z"/></svg>
           <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp" style="width: 100%"></div></div>
           <span id="hud-hp-text" class="bar-num">100</span>
         </div>
@@ -233,19 +239,20 @@
 
       <div class="weapons-dock">
         <button id="slot-weapon-1" class="weapon-slot active">
-          <span class="slot-num">1</span>
+          <span class="gun-art"></span>
           <strong id="slot-1-name">مسدس</strong>
           <small id="slot-1-ammo">12 / 60</small>
         </button>
         <button id="slot-weapon-2" class="weapon-slot">
-          <span class="slot-num">2</span>
+          <span class="gun-art"></span>
           <strong id="slot-2-name">فارغ</strong>
           <small id="slot-2-ammo">--</small>
         </button>
+        <button id="btn-grenade" class="consumable-btn" title="رمي قنبلة (T)" aria-label="رمي قنبلة"><span id="grenade-count">2</span></button>
         <button id="btn-medkit" class="consumable-btn" title="استخدام حقيبة إسعاف">
-          💊 <span id="hud-medkits">1</span>
+          <span id="hud-medkits">1</span>
         </button>
-        <button id="btn-bag" class="consumable-btn" title="الحقيبة">🎒</button>
+        <button id="btn-bag" class="consumable-btn" title="الحقيبة"><span id="bag-level">0</span></button>
       </div>
     </div>
 
@@ -266,7 +273,7 @@
 
       <div class="action-buttons">
         <button id="btn-fire" class="touch-btn fire-btn">🔥</button>
-        <button id="btn-camera" class="touch-btn sub-btn pos-camera">📷</button>
+        <button id="btn-prone" class="touch-btn sub-btn pos-prone"></button>
         <button id="btn-aim" class="touch-btn sub-btn pos-aim">🎯</button>
         <button id="btn-jump" class="touch-btn sub-btn pos-jump">⬆️</button>
         <button id="btn-crouch" class="touch-btn sub-btn pos-crouch">🧎</button>

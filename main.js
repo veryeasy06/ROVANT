@@ -103,10 +103,12 @@ class ROVANTGame {
 
       onCameraDelta: (dx, dy) => this.rotateCamera(dx, dy),
       onFireState: (f) => { this.isFiring = f; },
+      onProne: () => this.player?.changeStance('prone',this.world),
+      onGrenade: () => this.throwGrenade(),
       onJump: () => this.player && this.player.jump(),
 
       onToggleCrouch: () => {
-        if (this.player) this.player.isCrouching = !this.player.isCrouching;
+        this.player?.changeStance('crouch',this.world);
       },
 
       onToggleSprint: () => {
@@ -352,6 +354,7 @@ class ROVANTGame {
 
     this.clearScene();
 
+    this.thrown=[];
     this.ui.pin=null;
     this.ui.mapImage=null;this.ui.mapWorld=null;
     this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
@@ -439,6 +442,7 @@ class ROVANTGame {
 
     this.clearScene();
 
+    this.thrown=[];
     this.ui.pin=null;
     this.ui.mapImage=null;
     this.ui.mapWorld=null;
@@ -552,7 +556,9 @@ class ROVANTGame {
       if (e.code === 'KeyF') this.collectNearbyLoot();
       if (e.code === 'KeyE') this.toggleVehicle();
       if (e.code === 'KeyH') this.lootManager.useMedkit(this.player, this.sound);
-      if (e.code === 'KeyC') this.player.isCrouching = !this.player.isCrouching;
+      if(!e.repeat&&e.code==='KeyC')this.player.changeStance('crouch',this.world);
+      if(!e.repeat&&e.code==='KeyZ')this.player.changeStance('prone',this.world);
+      if(!e.repeat&&e.code==='KeyT')this.throwGrenade();
       if (e.code === 'KeyV') this.toggleCamera();
     });
 
@@ -687,7 +693,7 @@ class ROVANTGame {
       );
 
       const startPos = p.position.clone().add(
-        new THREE.Vector3(0, 1.45, 0)
+        new THREE.Vector3(0, p.eyeHeight-.13, 0)
       );
 
       const endPos = raycaster.ray.origin.clone().addScaledVector(
@@ -741,6 +747,54 @@ class ROVANTGame {
         );
       }
     }
+  }
+
+  throwGrenade(){
+    const p=this.player;
+    if(!p?.alive||this.mode!=='battle'||this.paused||this.winUntil||this.adminFly||
+       this.atlas.open||p.inVehicle||!p.grenades||this.thrown.length)return;
+    const mesh=new THREE.Mesh(new THREE.SphereGeometry(.095,10,7),
+      new THREE.MeshStandardMaterial({color:0x68754c,roughness:.68}));
+    mesh.position.copy(p.position);mesh.position.y+=p.eyeHeight-.08;
+    const velocity=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(19);
+    velocity.y+=6;
+    this.thrown.push({mesh,velocity,time:1.85});this.scene.add(mesh);
+    this.sound.playTone(450,'triangle',.085,.2,210);
+    p.grenades--;
+  }
+
+  advanceGrenades(dt){
+    for(const g of this.thrown){
+      const pos=g.mesh.position,v=g.velocity;
+      const next=pos.clone().addScaledVector(v,dt);
+      v.y-=19*dt;
+      if(this.world.checkRayBlocked(pos,next)){
+        v.multiplyScalar(-.22);v.y=Math.min(0,v.y);
+      }else pos.copy(next);
+      const floor=this.world.getTerrainHeight(pos.x,pos.z,pos.y,.1)+.1;
+      if(pos.y<floor){
+        pos.y=floor;v.y=Math.abs(v.y)*.28;v.x*=.63;v.z*=.63;
+      }
+      g.time-=dt;
+      g.mesh.material.emissive.setHex(Math.sin(g.time*22)>0?0x9c2e08:0x0);
+      if(g.time>0)continue;
+      this.spawnBurst(pos,0xffb444);this.spawnBurst(pos,0x665b54);
+      this.sound.playNoise(.52,.55,580,'lowpass');
+      this.sound.playTone(115,'triangle',.38,.64,27);
+      for(const actor of [this.player,...this.enemyManager.bots]){
+        if(!actor.alive||this.winUntil)continue;
+        const target=actor.position.clone();target.y+=actor.isProne?.3:.9;
+        const d=target.distanceTo(pos);
+        if(d>=9||this.world.checkRayBlocked(pos,target))continue;
+        const damage=160*(1-d/9);
+        if(actor===this.player){actor.takeDamage(damage);this.ui.flashDamage();}
+        else this.enemyManager.damageBot(actor,damage,this.selectedCharacter.name,(killer,victim)=>{
+          this.kills++;this.ui.pushKillFeed(killer,victim);
+        });
+      }
+      g.mesh.removeFromParent();g.mesh.geometry.dispose();g.mesh.material.dispose();
+    }
+    if(this.thrown[0]?.time<=0)this.thrown.length=0;
   }
 
   spawnTracer(from, to, color = 0xffb703) {
@@ -821,7 +875,7 @@ class ROVANTGame {
     this.camera.updateProjectionMatrix();
 
     if (this.cameraMode === 'first' && !p.inVehicle) {
-      const eyeHeight = p.isCrouching ? 1.05 : 1.58;
+      const eyeHeight = p.eyeHeight;
 
       const camPos = p.position.clone().add(
         new THREE.Vector3(0, eyeHeight, 0)
@@ -842,8 +896,8 @@ class ROVANTGame {
       return;
     }
 
-    const dist = p.inVehicle ? 9 : (p.isAiming ? 3.2 : 4.8);
-    const height = p.inVehicle ? 3.2 : (p.isCrouching ? 1.7 : 2.1);
+    const dist = p.inVehicle ? 9 : (p.isAiming ? 1.38 : 1.93);
+    const height = p.inVehicle ? 3.2 : p.eyeHeight + .29;
 
     const offset = new THREE.Vector3(
       Math.sin(p.yaw) * dist,
@@ -852,7 +906,7 @@ class ROVANTGame {
     );
 
     // Over the shoulder, with a clear line of sight to the reticle.
-    const shoulder=p.inVehicle?0:p.isAiming?.63:.52;
+    const shoulder=p.inVehicle?0:p.isAiming?.46:.76;
     offset.x+=Math.cos(p.yaw)*shoulder;
     offset.z-=Math.sin(p.yaw)*shoulder;
     const camPos = p.position.clone().add(offset);
@@ -861,8 +915,10 @@ class ROVANTGame {
 
     if (camPos.y < groundAtCam) camPos.y = groundAtCam;
 
-    const eye=p.position.clone().add(new THREE.Vector3(0,1.6,0));
+    const eye=p.position.clone().add(new THREE.Vector3(0,p.eyeHeight,0));
     for(let i=0;i<10&&this.world.checkRayBlocked(eye,camPos);i++)camPos.lerp(eye,.25);
+    if(!p.inVehicle&&this.world.checkRayBlocked(eye,this.camera.position))snap=true;
+    if(!p.inVehicle&&camPos.distanceTo(eye)<.61)p.rig.root.visible=false;
     this.camera.position.lerp(
       camPos,
       snap ? 1 : Math.min(1, dt * 10)
@@ -999,6 +1055,7 @@ class ROVANTGame {
       }
       this.vehicle.update(dt, kbInput);
       if(!this.winUntil&&(!this.admin || this.adminZone)) this.safeZone.update(dt);
+      this.advanceGrenades(dt);
       this.world.updateDoors(dt,this.player.position);
       const door=this.world.nearestDoor;
       this.doorButton.classList.toggle('hidden',!door||this.adminFly||this.player.inVehicle);

@@ -407,79 +407,51 @@ html, body {
   pointer-events: none;
 }
 
-.hud-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 12px 16px;
+/* Combat overlay — size the sight picture from the short screen axis. */
+#battle-hud {
+  --map:clamp(88px,min(22vh,16vw),182px);
+  --edge:max(1vw,env(safe-area-inset-right));
+  --key:clamp(41px,min(9.4vh,6.2vw),78px);
+  --tool:clamp(28px,5.4vh,46px);
+  --glass:linear-gradient(135deg,#101317c7,#090a0baa);
+  --yellow:#ffdf2d;
+  color:white;
 }
-
-.minimap-wrapper {
-  position: relative;
-  border: 2px solid var(--gold);
-  border-radius: 14px;
-  overflow: hidden;
-  background: rgba(10, 14, 18, 0.85);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+#battle-hud button {cursor:pointer;touch-action:none;color:#fff}
+#battle-hud svg {pointer-events:none;filter:drop-shadow(0 1px 1px #0009)}
+.hud-top {direction:ltr}
+.round-info {position:absolute;top:1vh;left:max(1.5vw,env(safe-area-inset-left))}
+.round-brand {
+  display:flex;align-items:center;gap:.22em;letter-spacing:-.04em;
+  font:italic 1000 clamp(17px,3.7vh,32px)/1 Arial,sans-serif;
+  text-shadow:0 2px 3px black,0 0 12px #000;
 }
-
-#minimap-canvas {
-  display: block;
+.round-brand svg {height:1.12em;fill:#f02825;stroke:#7f0c0b;stroke-width:1}
+.match-stats-bar,.stat-pill {display:flex;align-items:center;gap:.48em;font-size:clamp(11px,2.25vh,19px)}
+.match-stats-bar {margin-top:1.2vh}
+.stat-pill,#hud-timer {background:var(--glass);padding:.28em .63em;border-radius:.38em;text-shadow:0 1px 2px black}
+.stat-pill strong {font-size:1.17em}
+#hud-timer {font-size:.86em;font-variant-numeric:tabular-nums}
+#compass {position:absolute;top:.45vh;left:50%;transform:translateX(-50%);width:min(39vw,73vh);background:linear-gradient(90deg,transparent,#15263e40,transparent);mask-image:linear-gradient(90deg,transparent,#000 10% 90%,transparent)}
+.minimap-wrapper,.map-tools {position:absolute;top:1vh;right:var(--edge);pointer-events:auto}
+#open-atlas {border:1px solid #ffe086bb;background:#193351;box-shadow:0 2px 7px #0006;border-radius:7%;overflow:hidden;padding:0}
+#minimap-canvas {display:block;width:var(--map);height:var(--map)}
+.map-tools {display:grid;gap:.72vh;right:calc(var(--edge) + var(--map) + 1vw);top:1.6vh}
+.map-tools button,.touch-btn {
+  border:1px solid #ffffff30;border-radius:50%;background:var(--glass);box-shadow:0 2px 6px #0003;
+  width:var(--tool);height:var(--tool);pointer-events:auto;display:grid;place-items:center;
 }
-
+.map-tools svg {width:61%;height:61%}
 .zone-badge {
-  position: absolute;
-  bottom: 0;
-  inset-inline: 0;
-  background: rgba(0,0,0,0.75);
-  color: #60a5fa;
-  font-size: 0.72rem;
-  text-align: center;
-  font-weight: 700;
-  padding: 2px 0;
+  position:absolute;top:calc(var(--map) + 2.8vh);right:var(--edge);
+  display:flex;align-items:center;gap:.4em;white-space:nowrap;
+  font-size:clamp(11px,2.15vh,18px);padding:.26em .7em .26em 1.8em;
+  background:linear-gradient(90deg,transparent,#0a141dcc 18%,#0a141de8);border-radius:5px;border-right:2px solid #ff413e;
 }
-
-.match-stats-bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  pointer-events: auto;
-}
-
-.stat-pill {
-  background: var(--panel-bg);
-  border: 1px solid rgba(255,255,255,0.15);
-  padding: 6px 12px;
-  border-radius: 12px;
-  text-align: center;
-  min-width: 62px;
-}
-
-.stat-pill.gold {
-  border-color: var(--gold);
-}
-
-.stat-pill .label {
-  display: block;
-  font-size: 0.68rem;
-  color: var(--text-muted);
-}
-
-.stat-pill strong {
-  font-size: 1.05rem;
-  color: var(--gold-bright);
-}
-
-.hud-mini-btn {
-  background: var(--panel-bg);
-  border: 1px solid var(--border-gold);
-  color: #fff;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  font-size: 1.1rem;
-  cursor: pointer;
-}
+.zone-badge svg {height:1.44em}
+#zone-timer-badge {direction:rtl}
+#battle-hud .kill-feed {top:13vh;left:1.5vw;font-size:12px;max-width:28vw}
+#battle-hud .kill-msg {font-size:clamp(10px,1.8vh,15px)}
 
 .center-banner {
   position: fixed;
@@ -567,116 +539,39 @@ html, body {
 
 /* أشرطة الحالة السفلية */
 .hud-status-bottom {
-  position: fixed;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  pointer-events: auto;
-  width: 260px;
+  --aux:clamp(38px,min(8.4vh,5.35vw),68px);
+  --card:clamp(36px,7vh,62px);
+  display:flex;flex-direction:column-reverse;gap:.75vh;position:fixed;
+  width:min(28vw,54vh);bottom:max(2.15vh,env(safe-area-inset-bottom));left:50%;
+  transform:translateX(-50%);direction:ltr;
 }
+.bars-container {display:grid;gap:.48vh}
+.bar-row {height:clamp(12px,3vh,25px);position:relative}
+.bar-row svg {position:absolute;height:100%;right:calc(100% + .35vw)}
+.bar-track {height:100%;background:#13181bc2;border:2px solid #121519d9;border-radius:5px;overflow:hidden;box-shadow:0 1px 2px #0007}
+.bar-fill {height:100%;transition:width .15s;box-shadow:inset 0 1px 0 #ffffff45}
+.bar-fill.hp {background:linear-gradient(90deg,#c5232d,#ff3037)}
+.bar-fill.shield {background:linear-gradient(90deg,#1182d6,#28bbff)}
+.bar-num {position:absolute;inset:0 auto 0 .45em;display:flex;align-items:center;font:bold clamp(11px,2.35vh,20px) Arial;text-shadow:1px 1px 2px #000}
+.weapons-dock {display:flex;gap:.44vw}
+.weapon-slot,.consumable-btn {border:1px solid #fff3;background:var(--glass);border-radius:6px;pointer-events:auto;text-shadow:0 1px 2px #000}
+.weapon-slot {flex:1;min-width:0;position:relative;height:var(--card);opacity:.86;overflow:hidden}
+.weapon-slot.active {border:2px solid var(--yellow);box-shadow:0 0 7px #ffdf2959;opacity:1}
+.weapon-slot strong {position:absolute;left:5%;top:8%;font-size:clamp(8px,1.42vh,13px);max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.weapon-slot small {position:absolute;left:5%;bottom:6%;font:600 clamp(10px,1.9vh,17px) Arial}
+.weapon-slot b {font-size:1.38em}
+.gun-art svg {position:absolute;right:2%;top:6%;width:62%;height:85%;max-width:100px}
+.gun-art:empty+strong {top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(11px,1.95vh,16px);color:#ccc}
+.gun-art:empty~small {display:none}
+.consumable-btn {display:grid;place-items:center;position:absolute;width:var(--aux);height:var(--card);font-size:clamp(11px,2vh,18px);font-weight:bold;direction:ltr}
+.consumable-btn svg {width:76%;height:84%}
+.consumable-btn span {position:absolute;bottom:0;right:5%;text-shadow:0 0 4px #000,1px 1px 2px #000}
+.weapons-dock .consumable-btn {top:calc(var(--card) * .42)}
+#btn-bag {right:calc(100% + 3.7vw)}
+#btn-grenade {left:calc(100% + 1.7vw)}
+#btn-medkit {left:calc(100% + 2.35vw + var(--aux))}
+#btn-grenade:disabled {opacity:.55}
 
-.bars-container {
-  width: 100%;
-  background: rgba(12, 12, 16, 0.82);
-  padding: 6px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255,255,255,0.12);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bar-track {
-  flex: 1;
-  height: 9px;
-  background: rgba(255,255,255,0.12);
-  border-radius: 99px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  transition: width 0.2s ease;
-}
-
-.bar-fill.hp { background: linear-gradient(90deg, var(--crimson), #4ade80); }
-.bar-fill.shield { background: linear-gradient(90deg, #2563eb, #38bdf8); }
-
-.bar-num {
-  font-size: 0.78rem;
-  font-weight: 900;
-  min-width: 28px;
-  text-align: left;
-}
-
-/* خانات الأسلحة */
-.weapons-dock {
-  display: flex;
-  gap: 4px;
-  width: 100%;
-  justify-content: center;
-}
-
-.weapon-slot {
-  flex: 1;
-  min-width: 0;
-  background: var(--panel-bg);
-  border: 1px solid rgba(255,255,255,0.18);
-  color: #fff;
-  border-radius: 8px;
-  padding: 3px 5px;
-  text-align: right;
-  cursor: pointer;
-  position: relative;
-}
-
-.weapon-slot.active {
-  border-color: var(--gold);
-  background: linear-gradient(135deg, rgba(245,185,66,0.22), rgba(16,16,22,0.92));
-}
-
-.weapon-slot strong {
-  display: block;
-  font-size: 10px;
-  color: var(--gold-bright);
-}
-
-.weapon-slot small {
-  font-size: 9px;
-  color: #ccc;
-}
-
-.slot-num {
-  position: absolute;
-  top: 2px;
-  left: 4px;
-  font-size: 8px;
-  color: var(--gold);
-}
-
-/* أزرار الدواء والحقيبة */
-.consumable-btn {
-  background: var(--panel-bg);
-  border: 1px solid var(--border-gold);
-  color: #fff;
-  border-radius: 8px;
-  padding: 3px 7px;
-  font-size: 10px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-/* الحقيبة */
 .bag-panel {
   position: fixed;
   bottom: 100px;
@@ -722,97 +617,71 @@ html, body {
 }
 
 /* تحكم الهاتف باللمس */
-#touch-controls {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-}
-
+#touch-controls {position:fixed;inset:0;pointer-events:none}
 .joystick-zone {
-  position: fixed;
-  bottom: 22px;
-  left: 22px;
-  width: 130px;
-  height: 130px;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position:fixed;left:max(3.15vw,env(safe-area-inset-left));bottom:16vh;
+  width:calc(var(--key)*2.16);height:calc(var(--key)*2.16);pointer-events:auto;
+  display:grid;place-items:center;
 }
-
 .joystick-base {
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 2px solid rgba(245, 185, 66, 0.45);
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position:relative;width:96%;height:96%;display:grid;place-items:center;
+  border-radius:50%;background:radial-gradient(circle,#13141788 34%,#1314177d 35%,#14131097);
+  box-shadow:inset 0 0 0 1px #ffffff25;
 }
-
-.joystick-stick {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--gold-bright), var(--gold));
-  box-shadow: 0 0 12px rgba(245, 185, 66, 0.7);
-  position: absolute;
+.joystick-base::before,.joystick-base::after {content:'';position:absolute;inset:7%;background:#fff3;clip-path:polygon(0 50%,5% 45%,5% 48%,3% 50%,5% 52%,5% 55%,0 50%,100% 50%,95% 45%,95% 48%,97% 50%,95% 52%,95% 55%,100% 50%)}
+.joystick-base::after {transform:rotate(90deg)}
+.joystick-stick {width:43%;height:43%;border-radius:50%;background:#e7e7e4a1;border:2px solid #fff4;box-shadow:0 2px 8px #0007}
+.touch-btn {position:fixed;width:var(--key);height:var(--key);color:white}
+.touch-btn svg {width:67%;height:67%}
+.touch-btn:active,.map-tools button:active,.consumable-btn:active,.touch-btn[aria-pressed=true] {border-color:var(--yellow);box-shadow:inset 0 0 12px #ffda5a55}
+.touch-btn:active {transform:scale(.95)}
+.fire-btn {right:8.7vw;bottom:18.3vh;width:calc(var(--key)*1.42);height:calc(var(--key)*1.42);border-color:#fff9;background:#07080cc4}
+.pos-aim {right:1.7vw;bottom:44vh}
+.pos-jump {right:1.7vw;bottom:24vh}
+.pos-prone {right:1.7vw;bottom:9vh}
+.pos-crouch {right:9.8vw;bottom:4.6vh}
+.pos-sprint {left:12vw;bottom:calc(16vh + var(--key)*2.01)}
+.pos-reload,.pos-swap {width:calc(var(--key)*.84);height:calc(var(--key)*.84)}
+.pos-reload {right:17.8vw;bottom:21vh}
+.pos-swap {left:21.5vw;bottom:5.8vh}
+@media(pointer:fine) and (hover:hover){
+  .joystick-zone,.action-buttons {visibility:hidden}
+  .joystick-zone,.action-buttons .touch-btn {pointer-events:none}
 }
-
-.action-buttons {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  width: 190px;
-  height: 190px;
-  pointer-events: auto;
+@media(max-width:750px){
+  #battle-hud {--key:clamp(35px,6vw,44px)}
+  #hud-timer {display:none}
+  .hud-status-bottom {width:30vw;--aux:clamp(32px,5.2vw,39px)}
+  .pos-reload {right:19vw}
+  .pos-swap {left:20vw}
+  .pos-sprint {left:14vw}
+  .gun-art svg {width:54%;top:0;height:72%}
+  .weapon-slot strong {max-width:45%}
 }
-
-.touch-btn {
-  position: absolute;
-  border-radius: 50%;
-  border: 2px solid rgba(245, 185, 66, 0.6);
-  background: rgba(18, 18, 24, 0.78);
-  color: #fff;
-  font-size: 1.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+@media(orientation:portrait){
+  #battle-hud {--key:clamp(43px,10vw,58px);--map:25vw;--tool:7.5vw}
+  .round-brand {font-size:5vw}
+  .stat-pill {font-size:3vw;gap:1vw}
+  #compass {top:calc(25vw + 9vh);width:74vw}
+  .zone-badge {font-size:3vw}
+  .hud-status-bottom {width:49vw;left:45%;--aux:9vw;--card:10vw;bottom:1vh}
+  .bar-row {height:3.7vw}
+  .bar-num {font-size:3vw}
+  .weapon-slot small {font-size:2.8vw}
+  .joystick-zone {bottom:18vh}
+  .pos-sprint {left:18vw;bottom:calc(18vh + var(--key)*2.2)}
+  .pos-swap {left:5vw;bottom:12vh}
+  .pos-aim {bottom:43vh}
+  .pos-jump {bottom:32vh}
+  .pos-prone {bottom:20vh}
+  .pos-crouch {right:16vw;bottom:15vh}
+  .fire-btn {right:16vw;bottom:26vh}
+  .pos-reload {right:34vw;bottom:22vh}
 }
-
-.touch-btn:active {
-  transform: scale(0.9);
-  background: rgba(245, 185, 66, 0.35);
-}
-
-.fire-btn {
-  width: 72px;
-  height: 72px;
-  bottom: 18px;
-  right: 18px;
-  background: radial-gradient(circle, var(--crimson), var(--crimson-dark));
-  border-color: var(--gold-bright);
-  font-size: 1.7rem;
-}
-
-.sub-btn {
-  width: 46px;
-  height: 46px;
-}
-
-.pos-aim { bottom: 102px; right: 22px; }
-.pos-jump { bottom: 86px; right: 86px; }
-.pos-crouch { bottom: 24px; right: 104px; }
-.pos-sprint { bottom: 144px; right: 74px; }
-.pos-reload { bottom: 132px; right: 130px; }
-.pos-swap { bottom: 72px; right: 142px; }
 
 .context-actions {
   position: fixed;
-  bottom: 135px;
+  bottom: max(18vh,86px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -824,7 +693,7 @@ html, body {
   background: linear-gradient(135deg, #1e293b, #0f172a);
   color: #fff;
   border: 2px solid #38bdf8;
-  padding: 10px 18px;
+  padding: 8px 14px;
   border-radius: 14px;
   font-weight: 900;
   font-size: 0.95rem;
@@ -902,52 +771,6 @@ html, body {
   gap: 10px;
 }
 
-/* إعدادات الهاتف */
-@media (max-width: 640px) {
-  .hud-status-bottom {
-    width: 260px;
-    bottom: 10px;
-  }
-
-  .weapon-slot strong {
-    font-size: 10px;
-  }
-
-  .weapon-slot small {
-    font-size: 9px;
-  }
-}
-
-/* Keep the dock readable without scaling down the touch targets. */
-.hud-status-bottom {width:min(280px,40vw);gap:4px;bottom:8px}
-.hud-status-bottom .bars-container {width:76%;padding:4px 9px;gap:2px;border-radius:8px}
-.hud-status-bottom .bar-row {height:10px;gap:4px}
-.hud-status-bottom .bar-track {height:5px}
-.hud-status-bottom .bar-icon {font-size:10px;width:12px}
-.hud-status-bottom .bar-num {font:700 10px system-ui;min-width:20px}
-.weapons-dock .consumable-btn {width:40px;height:40px;padding:0;font-size:14px}
-#touch-controls>.consumable-btn,#touch-controls>.context-btn {pointer-events:auto}
-.weapon-slot {min-height:40px;line-height:1.1}
-.weapon-slot strong {font:700 11px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.weapon-slot small {font:600 11px system-ui;direction:ltr;display:block}
-@media(max-height:430px){
-  .hud-top {padding:8px 12px}
-  .hud-top .stat-pill {min-width:50px;padding:4px 8px}
-  .stat-pill strong {font-size:14px}
-  .minimap-wrapper canvas {width:100px;height:100px}
-  .hud-status-bottom {width:min(245px,38vw)}
-  .weapons-dock .consumable-btn {width:36px;height:36px}
-  .weapon-slot {min-height:36px}
-}
-@media(max-width:675px) and (orientation:landscape){
-  .hud-status-bottom {left:45%}
-  .pos-camera {right:142px}
-  .joystick-zone {left:8px}
-}
-@media(pointer:fine) and (hover:hover){
-  .joystick-zone,.action-buttons {visibility:hidden}
-  .joystick-zone,.action-buttons .touch-btn {pointer-events:none}
-}
 
 #main-menu,#loading-screen {
   background:linear-gradient(180deg,#060c18a8,transparent 24%,transparent 58%,#050a13ee),url(rovant.png) center top/cover no-repeat #101726;
@@ -993,17 +816,13 @@ html, body {
   #main-menu .logo-box {display:none}
 }
 .action-buttons {pointer-events:none}
-.touch-btn,.pad-preview {
+.pad-preview {
   pointer-events:auto;touch-action:none;box-sizing:border-box;
   background:radial-gradient(circle at 35% 15%,#374b5dc9,#0b111dda 70%);
   color:#ffefd0;border:1px solid #f9d598bb;border-radius:50%;
   box-shadow:0 3px 9px #0006,inset 0 0 0 3px #0d131b88,inset 0 0 0 4px #ffffff1a;
 }
-.touch-btn svg {width:52%;height:52%;pointer-events:none}
-.fire-btn {background:radial-gradient(circle at 50% 40%,#dc682d,#882e20cf);color:white}
-.pos-camera {bottom:6px;right:156px}
-.joystick-base {width:86%;height:86%}
-.joystick-stick {width:41%;height:41%}
+
 #layout-editor {position:fixed;inset:0;background:linear-gradient(#0d1828ed,#08111aeb),url(rovant.png) center/cover;z-index:11000}
 .layout-bar {position:relative;margin:6px auto;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;width:fit-content;gap:8px;padding:6px;background:#101925ef;border:1px solid #e4b66055;border-radius:8px;color:white;font:14px system-ui}
 .layout-bar button {padding:7px 12px;background:#324355;color:white;border-radius:5px;border:none}

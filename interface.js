@@ -1,3 +1,4 @@
+import {heading,gunArt} from './battle-ui.js';
 import { CHARACTERS } from './player.js';
 import { WEAPON_CATALOG } from './weapons.js';
 
@@ -219,6 +220,8 @@ export class UIController {
       el.addEventListener('click', fn);
     };
 
+    bindBtn('btn-prone', () => this.cb.onProne());
+    bindBtn('btn-grenade', () => this.cb.onGrenade());
     bindBtn('btn-jump', () => this.cb.onJump());
     bindBtn('btn-crouch', () => this.cb.onToggleCrouch());
     bindBtn('btn-sprint', () => this.cb.onToggleSprint());
@@ -273,17 +276,30 @@ export class UIController {
       const slotEl = document.getElementById(`slot-weapon-${idx + 1}`);
       slotEl.classList.toggle('active', player.activeSlot === idx);
       const st = player.slots[idx];
+      const specForArt=st&&WEAPON_CATALOG[st.id];
+      if(slotEl.dataset.item!==(st?.id||'')){
+        slotEl.dataset.item=st?.id||'';
+        slotEl.title=specForArt?.name||'فارغ';
+        slotEl.querySelector('.gun-art').innerHTML=gunArt(specForArt);
+      }
       if (st) {
         const spec = WEAPON_CATALOG[st.id];
         document.getElementById(`slot-${idx + 1}-name`).textContent = spec.name;
-        document.getElementById(`slot-${idx + 1}-ammo`).textContent =
-          player.reloading && player.activeSlot === idx ? 'تلقيم...' : `${st.ammo} / ${st.reserve}`;
+        document.getElementById(`slot-${idx + 1}-ammo`).innerHTML =
+          player.reloading && player.activeSlot === idx ? 'تلقيم...' : `<b>${st.ammo}</b> / ${st.reserve}`;
       } else {
         document.getElementById(`slot-${idx + 1}-name`).textContent = 'فارغ';
-        document.getElementById(`slot-${idx + 1}-ammo`).textContent = '--';
+        document.getElementById(`slot-${idx + 1}-ammo`).innerHTML = '--';
       }
     });
 
+    heading(player.yaw);
+    for(const [button,active] of [['aim',player.isAiming],['crouch',player.isCrouching],['prone',player.isProne],['sprint',player.isSprinting]]){
+      document.getElementById('btn-'+button).setAttribute('aria-pressed',String(!!active));
+    }
+    document.getElementById('bag-level').textContent=player.gear.bag;
+    document.getElementById('grenade-count').textContent=player.grenades;
+    document.getElementById('btn-grenade').disabled=player.inVehicle||!player.grenades;
     document.getElementById('hud-medkits').textContent = lootManager.medkits;
 
     // الحقيبة
@@ -317,7 +333,8 @@ export class UIController {
     // المنطقة الآمنة
     const zSec = Math.max(0, Math.ceil(safeZone.timer));
     document.getElementById('zone-timer-badge').textContent =
-      safeZone.phase === 'shrink' ? `تقلص: ${zSec}ث` : `المنطقة: ${zSec}ث`;
+      (safeZone.phase==='shrink'?'تتقلّص منطقة الأمان • ':'تتقلّص منطقة الأمان خلال ')+
+      String(Math.floor(zSec/60)).padStart(2,'0')+':'+String(zSec%60).padStart(2,'0');
     document.getElementById('zone-warning').classList.toggle('hidden', safeZone.phase !== 'shrink');
     document.getElementById('zone-vignette').style.opacity = safeZone.isOutside(player.position) ? '0.85' : '0';
 
@@ -432,7 +449,7 @@ export class UIController {
       map.width=map.height=2048;
       const pen=map.getContext('2d');
       pen.translate(1024,1024);pen.scale(.256,.256);
-      pen.fillStyle='#334b39';
+      pen.fillStyle='#66733b';
       for(const polygon of world.outlines){
         pen.beginPath();
         for(const [x,z] of polygon)pen.lineTo(x,z);
@@ -441,7 +458,14 @@ export class UIController {
         pen.strokeStyle='#cbb581';pen.lineWidth=22;pen.stroke();
         pen.fill();
       }
-      pen.fillStyle='#153a50';
+      pen.globalCompositeOperation='source-atop';
+      for(let i=0;i<2048;i+=4)for(let j=0;j<2048;j+=4){
+        const a=world.terrainNoise(i/24,j/24,17)+.32*world.terrainNoise(i/6,j/6,12);
+        pen.fillStyle=a<.48?'#24371d55':a>.78?'#bdad6040':'#7c914222';
+        pen.beginPath();pen.arc((i-1024)/.256,(j-1024)/.256,12,0,2*Math.PI);pen.fill();
+      }
+      pen.globalCompositeOperation='source-over';
+      pen.fillStyle='#275571';
       for(const [x,z,rx,rz] of world.lakes){
         pen.beginPath();pen.ellipse(x,z,rx,rz,0,0,Math.PI*2);pen.fill();
       }
@@ -456,6 +480,17 @@ export class UIController {
     }
     ctx.fillStyle='#153a50';ctx.fillRect(0,0,w,h);
     ctx.drawImage(this.mapImage,(px+3740)*.256,(pz+3740)*.256,520*.256,520*.256,0,0,w,h);
+    ctx.save();
+    ctx.translate(w/2,h/2);
+    ctx.strokeStyle='#ffffff66';ctx.lineWidth=1.4;
+    for(const r of [w*.28,w*.46]){ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.stroke();}
+    ctx.setLineDash([5,7]);ctx.beginPath();ctx.moveTo(-w/2,0);ctx.lineTo(w/2,0);
+    ctx.moveTo(0,-h/2);ctx.lineTo(0,h/2);ctx.stroke();ctx.setLineDash([]);
+    ctx.rotate(-player.yaw);
+    const cone=ctx.createLinearGradient(0,0,0,-w*.45);
+    cone.addColorStop(0,'#fff7b773');cone.addColorStop(1,'#fffde400');
+    ctx.fillStyle=cone;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-66,-145);ctx.lineTo(66,-145);ctx.fill();
+    ctx.restore();
     ctx.save();
     ctx.translate(-px*scale,-pz*scale);
     // الدائرة الزرقاء (المنطقة الآمنة)
@@ -474,7 +509,7 @@ export class UIController {
     // السيارة
     if (vehicle) {
       ctx.fillStyle = '#f5b942';
-      ctx.fillRect(w / 2 + vehicle.position.x * scale - 3, h / 2 + vehicle.position.z * scale - 3, 6, 6);
+      ctx.fillRect(w / 2 + vehicle.position.x * scale - 5, h / 2 + vehicle.position.z * scale - 5, 10, 10);
     }
 
     // الأعداء القريبون
@@ -483,7 +518,7 @@ export class UIController {
       if (!b.alive) return;
       if (b.position.distanceTo(player.position) < 95) {
         ctx.beginPath();
-        ctx.arc(w / 2 + b.position.x * scale, h / 2 + b.position.z * scale, 2.6, 0, Math.PI * 2);
+        ctx.arc(w / 2 + b.position.x * scale, h / 2 + b.position.z * scale, 5.2, 0, Math.PI * 2);
         ctx.fill();
       }
     });
@@ -496,24 +531,18 @@ export class UIController {
       const x=w/2+factor*dx,y=h/2+factor*dz;
       ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);
       ctx.fillStyle='#fd6d50';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.fill();ctx.stroke();
-      ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';
+      ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.textAlign='center';
       const offset=Math.min(w-23,Math.max(23,x));
       const distance=Math.round(Math.hypot(dx,dz))+' م';
       ctx.strokeStyle='#0b1522';ctx.lineWidth=3;ctx.strokeText(distance,offset,y-8);
       ctx.fillText(distance,offset,y-8);
     }
-    const markerX=w/2,markerZ=h/2;
-    ctx.fillStyle = '#ffe07d';
-    ctx.beginPath();
-    ctx.arc(markerX, markerZ, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // مؤشر اتجاه النظر
-    ctx.strokeStyle = '#ffe07d';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(markerX, markerZ);
-    ctx.lineTo(markerX - Math.sin(player.yaw) * 10, markerZ - Math.cos(player.yaw) * 10);
-    ctx.stroke();
+    ctx.save();ctx.direction='ltr';ctx.font='bold 20px Arial';ctx.textAlign='center';
+    ctx.fillStyle='#fff';ctx.strokeStyle='#151b1b';ctx.lineWidth=3;
+    ctx.strokeText('N',w/2,23);ctx.fillText('N',w/2,23);
+    ctx.translate(w/2,h/2);ctx.rotate(-player.yaw);
+    ctx.fillStyle='#ffdd16';ctx.beginPath();
+    ctx.moveTo(0,-25);ctx.lineTo(20,18);ctx.lineTo(0,10);ctx.lineTo(-20,18);
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
   }
 }

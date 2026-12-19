@@ -1,3 +1,4 @@
+import {daylight,plantShadeTrees} from './scenery.js';
 import {housePlan,buildExterior} from './housing.js';
 import {routes} from './routes.js';
 
@@ -69,6 +70,7 @@ export class IslandWorld {
     yield [74, 'تجهيز المزارع والأعشاب'];
     this.buildGroundDetails();
     this.buildGroves();
+    plantShadeTrees(this);
     // Bound cached heights for distant bots once map placement is complete.
     this.samples = new Map();
     this.sampleLimit = 4096;
@@ -92,7 +94,10 @@ export class IslandWorld {
           const u = x / n, v = y / n;
           const waves = Math.sin(u * Math.PI * 8) * Math.cos(v * Math.PI * 6);
           let a = 215 + waves * 12 + (rand() - 0.5) * 38;
-          if (kind === 'ground') a = 180 + waves * 24 + (rand() - 0.5) * 65;
+          if(kind==='ground'){
+            const fleck=this.terrainNoise(u*28,v*33,9)+.5*this.terrainNoise(u*67,v*88,74);
+            a=188+(fleck-.75)*59+waves*11+(rand()-.5)*55;
+          }
           if (kind === 'asphalt') a = 205 + (rand() - 0.5) * 65;
           if (kind === 'brick') {
             const row = Math.floor(v * 8);
@@ -146,27 +151,16 @@ export class IslandWorld {
   }
 
   setupLighting() {
-    this.scene.background = new THREE.Color(0x87b9d6);
-    this.scene.fog = new THREE.Fog(0x9bbfd1, 350, 2300);
-
-    this.scene.add(new THREE.HemisphereLight(0xe5f1ff, 0x8f907c, 1.55));
-    // Vertex colours keep the sky gradient inexpensive on mobile GPUs.
-    const dome=new THREE.SphereGeometry(2650,32,48);
-    const colors=[],sky=new THREE.Color(0x3679b6),horizon=new THREE.Color(0xf4e5ca);
-    const p=dome.attributes.position;
-    for(let i=0;i<p.count;i++){
-      const y=p.getY(i)/2650;
-      const color=horizon.clone().lerp(sky,Math.pow(THREE.MathUtils.clamp(y*1.34,0,1),.52));
-      colors.push(color.r,color.g,color.b);
-    }
-    dome.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    this.sky=new THREE.Mesh(dome,new THREE.MeshBasicMaterial({
-      side:THREE.BackSide,vertexColors:true,fog:false,depthWrite:false
+    this.scene.background = new THREE.Color(0xb0dcff);
+    this.scene.fog = new THREE.Fog(0xa5c8ed,80,1950);
+    this.scene.add(new THREE.HemisphereLight(0xe4f1ff,0xb5a790,1.79));
+    this.sky=new THREE.Mesh(new THREE.SphereGeometry(2650,64,48),new THREE.MeshBasicMaterial({
+      side:THREE.BackSide,map:daylight(this),fog:false,depthWrite:false
     }));
     this.sky.renderOrder=-10;
     this.scene.add(this.sky);
 
-    const sun = new THREE.DirectionalLight(0xffedcf, 2.0);
+    const sun = new THREE.DirectionalLight(0xffefce, 2.28);
     this.sun=sun;
     this.sunVector=new THREE.Vector3(570,365,310);
     sun.position.copy(this.sunVector);
@@ -574,7 +568,7 @@ export class IslandWorld {
   }
 
   buildTerrainAndWater(){
-    const waterMat=new THREE.MeshStandardMaterial({color:0x197fa5,roughness:.32,metalness:.08});
+    const waterMat=new THREE.MeshStandardMaterial({color:0x206fa6,roughness:.28,metalness:.08});
     const water=new THREE.Mesh(new THREE.PlaneGeometry(2*HALF_SIZE,2*HALF_SIZE),waterMat);water.rotation.x=-Math.PI/2;this.scene.add(water);
     this.waterClock={value:0};
     waterMat.onBeforeCompile=shader=>{
@@ -584,13 +578,16 @@ export class IslandWorld {
       shader.fragmentShader='varying vec3 waterPoint; uniform float elapsed;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         vec2 q=waterPoint.xz;
         float ripple=sin(q.x*.52+elapsed+sin(q.y*.7))+sin(q.y*.67-elapsed*.7+sin(q.x*.37));
-        diffuseColor.rgb+=vec3(.035,.095,.12)*smoothstep(1.25,2.,ripple);
+        float crest=sin(q.y*6.+elapsed*2.+ripple*4.)*sin(q.x*2.1+elapsed*.55+sin(q.y*1.4));
+        float fresnel=pow(1.-abs(normalize(cameraPosition-waterPoint).y),3.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.41,.71),fresnel*.77);
+        diffuseColor.rgb+=vec3(.055,.11,.16)*(ripple*.24+crest*.3)+vec3(.4,.54,.56)*smoothstep(.86,1.,crest);
         vec3 reflected=normalize(vec3(-570.,365.+ripple*50.,-310.));
         float glint=max(dot(normalize(cameraPosition-waterPoint),reflected),0.);
         diffuseColor.rgb+=vec3(1.,.82,.46)*pow(glint,95.)*(.48+.22*ripple);`);
     };
     for(const r of this.streams){
-      const g=new THREE.PlaneGeometry(38,r.len+3);
+      const g=new THREE.PlaneGeometry(75,r.len+4);
       g.rotateX(-Math.PI/2);
       const p=g.attributes.position;
       for(let i=0;i<p.count;i++){
@@ -608,6 +605,17 @@ export class IslandWorld {
     }
     this.terrainMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground,
       bumpMap:this.quality==='low'?null:this.textures.ground,bumpScale:.045});
+    // Break up the smooth vertex shading on rock faces at medium distance.
+    this.terrainMaterial.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 landPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nlandPoint=position;');
+      shader.fragmentShader='varying vec3 landPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 patchUV=vec2(landPoint.x+.33*landPoint.z,landPoint.y+.17*landPoint.z);
+        float patchTone=texture2D(map,patchUV*.006).g+texture2D(map,patchUV*.019).g-1.48;
+        float cliff=smoothstep(43.,145.,landPoint.y);
+        float streak=sin(landPoint.y*.31+landPoint.x*.04+patchTone*3.);
+        diffuseColor.rgb*=1.+patchTone*(.52+cliff*1.07)+cliff*.075*streak;`);
+    };
     for(const [x,z,rx,rz,y] of this.lakes){
       const g=new THREE.BufferGeometry(), vertices=[x,y-2,z], indices=[];
       const count=160;
@@ -631,9 +639,9 @@ export class IslandWorld {
       uv.setXY(i,x/9,z/9);
     }
     g.computeVertexNormals();
-    const grass=new THREE.Color(0x627f43),dry=new THREE.Color(0x929c60);
-    const rock=new THREE.Color(0x807971),snow=new THREE.Color(0xf3f7ff),sand=new THREE.Color(0xe2cd98);
-    const shale=new THREE.Color(0x474a50),pine=new THREE.Color(0x395232);
+    const grass=new THREE.Color(0x8fac48),dry=new THREE.Color(0xb5b75c);
+    const rock=new THREE.Color(0x827e77),snow=new THREE.Color(0xf3f7ff),sand=new THREE.Color(0xe2cd98);
+    const shale=new THREE.Color(0x423e42),pine=new THREE.Color(0x537834);
     const c=new THREE.Color(),rgb=new Uint8Array(p.count*3);
     for(let i=0;i<p.count;i++){
       const h=p.getY(i),up=g.attributes.normal.getY(i);
@@ -642,10 +650,10 @@ export class IslandWorld {
       const patch=this.terrainNoise(x/148,z/120,315);
       const flank=1-this.smooth(.61,.93,up);
       const layer=.5+.5*Math.sin(h*.18+x*.034+patch*7);
-      c.lerp(pine,.68*patch);
+      c.lerp(pine,.48*patch);
       c.lerp(rock,Math.max(this.smooth(84,191,h),flank));
       c.lerp(shale,(.14+.53*layer)*Math.max(flank,this.smooth(117,223,h)));
-      c.lerp(snow,this.smooth(175,246,h+32*(patch-.5))*this.smooth(.30,.82,up));
+      c.lerp(snow,this.smooth(253,381,h+74*(patch-.5))*this.smooth(.52,.92,up));
       c.lerp(sand,1-this.smooth(2,8,h));
       rgb[i*3]=Math.round(c.r*255);
       rgb[i*3+1]=Math.round(c.g*255);
@@ -2120,13 +2128,13 @@ export class IslandWorld {
   buildGroundDetails(){
     const n=this.quality==='low'?3500:this.quality==='high'?20000:9500;
     const vertices=[];
-    for(let i=0;i<7;i++){
-      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*.25,z=dz*.25,h=.35+(i%4)*.14,w=.045;
+    for(let i=0;i<16;i++){
+      const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),x=dx*(i%4)*.085,z=dz*(i%4)*.085,h=.25+(i%5)*.074,w=.024;
       vertices.push(x-dz*w,0,z+dx*w,x+dz*w,0,z-dx*w,x+dx*.16,h,z+dz*.16);
     }
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();
     const grass=this.natureBatch(geo,0xffffff,n);
-    this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x7f9a47,side:THREE.DoubleSide}),this.quality==='low'?800:2000);
+    this.nearGrass=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0x84a537,side:THREE.DoubleSide}),this.quality==='low'?800:2000);
     this.nearGrass.frustumCulled=false;this.nearGrass.count=0;
     const bushes=this.natureBatch(new THREE.IcosahedronGeometry(1,1),0xffffff,Math.ceil(n/15));
     for(let i=0,k=0;i<n*5&&k<n;i++){
@@ -2234,7 +2242,7 @@ export class IslandWorld {
     const cx=Math.round(pos.x/10),cz=Math.round(pos.z/10);
     if(this.grassCell===cx+','+cz)return;
     this.grassCell=cx+','+cz;
-    const step=this.quality==='low'?2.4:1.55;
+    const step=this.quality==='low'?1.47:1.09;
     const radius=Math.floor(Math.sqrt(mesh.instanceMatrix.count)/2)-1;
     const plots=this.editBuildings.filter(b=>!b.deleted&&Math.hypot(b.x-pos.x,b.z-pos.z)<75);
     let count=0;

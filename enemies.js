@@ -374,7 +374,7 @@ export class EnemyManager {
         );
 
         const eyeTo = targetPos.clone().add(
-          new THREE.Vector3(0, 1.3, 0)
+          new THREE.Vector3(0, targetType==="player"?player.eyeHeight*.83:1.3, 0)
         );
 
         const blocked = this.world.checkRayBlocked(
@@ -416,7 +416,7 @@ export class EnemyManager {
             if(spawnTracer)spawnTracer(start,impact);
             const ray=new THREE.Ray(start,impact.clone().sub(start).normalize());
             const low=targetPos.clone();low.y+=.38;
-            const high=targetPos.clone();high.y+=targetType==='player'&&player.isCrouching?1:1.55;
+            const high=targetPos.clone();high.y+=targetType==='player'?player.eyeHeight:1.55;
             if(ray.distanceSqToSegment(low,high)<.36**2&&!this.world.checkRayBlocked(start,impact)){
               const dmg = spec.damage * 0.55;
 
