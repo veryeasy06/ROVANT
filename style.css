@@ -772,11 +772,6 @@ html, body {
 }
 
 
-#main-menu {
-  background:linear-gradient(180deg,#060c18a8,transparent 24%,transparent 58%,#050a13ee),url(textures/arrival.webp) center top/cover no-repeat #101726;
-  padding:clamp(12px,3vh,38px) clamp(14px,3vw,60px);
-}
-#main-menu {isolation:isolate}
 #loading-screen {isolation:isolate;justify-content:flex-end;padding:0 3vw 5vh;background:radial-gradient(ellipse at 50% 40%,#233246,#080d15 78%)}
 #arrival {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;visibility:hidden}
 #arrival.ready {visibility:visible}
@@ -791,39 +786,11 @@ html, body {
 #loading-screen .subtitle {font:bold 16px system-ui;color:#fff3d4;text-shadow:0 2px 6px black}
 #loading-screen .progress-bar {height:5px;width:min(65vw,440px)}
 #loading-screen .progress-fill {background:linear-gradient(90deg,#a74a17,#ffd77a);box-shadow:0 0 15px #efa138}
-#main-menu .logo-box,#main-menu .char-badge,#main-menu button {
-  background:linear-gradient(125deg,#192538f5,#070d17ee);
-  border:1px solid #ffdc9555;border-radius:5px;color:#fff4db;
-  box-shadow:0 4px 15px #03050950;
-}
-#main-menu .edition-tag {color:#f9cf80;letter-spacing:2px;font:700 10px system-ui}
-#main-menu .game-logo {font:italic 900 23px system-ui;letter-spacing:1px}
-#main-menu .crown-icon {display:none}
-#main-menu #btn-start-battle {
-  color:#1a1005;background:linear-gradient(115deg,#ea9736,#ffe697 52%,#f2ad4e);
-  font-size:clamp(16px,2.3vw,24px);padding:12px 4vw;
-  border:1px solid #fff0b4;clip-path:polygon(0 0,94% 0,100% 24%,100% 100%,6% 100%,0 76%);
-}
-#main-menu button:hover {border-color:#ffdb95;filter:brightness(1.16)}
-#main-menu .char-badge {border-right:3px solid #ffc666}
-#main-menu .lobby-center-info {align-items:flex-end}
 #optic {display:none;pointer-events:none}
 .scoped #optic {display:block;position:absolute;inset:0;background:radial-gradient(circle,transparent 0 36vmin,#171b1e 36.2vmin 37vmin,#05070aec 37.3vmin)}
 .scoped .crosshair::before{height:68vmin;width:1px;background:#13171b}
 .scoped .crosshair::after{width:68vmin;height:1px;background:#13171b}
 .scoped .ch-dot {z-index:2;background:#f64b35}
-@media(max-height:520px),(max-width:700px) {
-  #main-menu button,#main-menu .logo-box,#main-menu .char-badge {padding:7px 10px;font-size:13px}
-  #main-menu .game-logo{font-size:16px}
-  #main-menu .edition-tag{font-size:8px}
-  #main-menu .lobby-footer,#main-menu .side-menu-btns {gap:6px}
-  #main-menu #btn-start-battle{font-size:16px;padding:9px 20px}
-}
-@media(orientation:portrait){
-  #main-menu {background-size:100% 100%,100% auto}
-  #main-menu .lobby-header,#main-menu .lobby-footer {justify-content:center}
-  #main-menu .logo-box {display:none}
-}
 .action-buttons {pointer-events:none}
 .pad-preview {
   pointer-events:auto;touch-action:none;box-sizing:border-box;

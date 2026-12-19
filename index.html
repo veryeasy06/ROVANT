@@ -10,6 +10,7 @@
   <link rel="preload" href="models/scout.glb" as="fetch" crossorigin>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="lobby.css">
 
   <script>
     window.__GAME_BOOTED__ = false;
@@ -93,47 +94,54 @@
   </div>
 
   <div id="main-menu" class="screen hidden">
-    <header class="lobby-header">
-      <div class="logo-box">
-        <span class="crown-icon">✦</span>
-        <div>
-          <h1 class="game-logo">ROVANT</h1>
-          <span class="edition-tag">V43 &nbsp; / &nbsp; ARCHIPELAGO</span>
-        </div>
-      </div>
-      <div class="top-actions">
-        <button id="btn-audio-toggle" class="icon-btn" title="الصوت">🔊</button>
-        <button id="btn-how-to" class="nav-pill">طريقة اللعب</button>
-        <button id="btn-settings" class="nav-pill">الإعدادات</button>
+    <header class="deck">
+      <div class="mark"><svg viewBox="0 0 44 40"><path fill="#f13731" d="M0 4h32q15 0 7 14l-8 7 9 12H27L16 19h9l6-6H9ZM10 15h10L11 37H1Z"/></svg>ROVANT</div>
+      <nav>
+        <button id="home" aria-pressed="true" data-icon="home">اللوبي</button>
+        <button id="btn-characters" aria-pressed="false" data-icon="wear">الملابس</button>
+        <button id="btn-armory" data-icon="guns">الأسلحة</button>
+      </nav>
+      <div class="utilities">
+        <button id="btn-how-to" data-icon="guide" aria-label="دليل اللعب"></button>
+        <button id="btn-audio-toggle" data-icon="sound" aria-label="تشغيل الصوت وكتمه" aria-pressed="true"></button>
+        <button id="btn-settings" data-icon="gear" aria-label="الإعدادات"></button>
       </div>
     </header>
-
-    <div class="lobby-center-info">
-      <div id="selected-char-badge" class="char-badge">
-        <span id="lobby-char-name">الكشّاف</span>
-        <small id="lobby-char-desc">فريق روفان</small>
+    <div class="station">
+      <button id="btn-role">
+        <span class="rank" data-icon="rank"></span>
+        <span><b id="lobby-char-name"></b><small id="lobby-char-desc"></small></span>
+        <span data-icon="change"></span>
+      </button>
+      <div class="launch">
+        <div class="islands"><svg id="shore" viewBox="-4000 -4000 8000 8000"></svg><div><small>باتل رويال · فردي</small><b>الأرخبيل</b><small>٨ × ٨ كم</small></div></div>
+        <button id="btn-start-battle" data-icon="play">ابدأ المعركة</button>
       </div>
     </div>
-
-    <footer class="lobby-footer">
-      <div class="side-menu-btns">
-        <button id="btn-characters" class="royal-btn secondary">
-          <span>👤</span> اختيار الشخصية
-        </button>
-        <button id="btn-armory" class="royal-btn secondary">
-          <span>🔫</span> مستودع الأسلحة
-        </button>
+    <div class="stage-shadow"></div>
+    <div id="turn" aria-label="اسحب لتدوير الشخصية"></div>
+    <div class="turnbar">
+      <button id="spin-left" data-icon="left" aria-label="تدوير لليسار"></button>
+      <button id="inspect" data-icon="zoom" aria-pressed="false" aria-label="تكبير وتصغير"></button>
+      <button id="spin-right" data-icon="right" aria-label="تدوير لليمين"></button>
+    </div>
+    <aside id="locker">
+      <div class="locker-title"><h2 id="outfits-label">أطقم الميدان</h2><button data-icon="reset" id="reset-kit" aria-label="الزي الافتراضي"></button></div>
+      <div id="preset-list"></div>
+      <div id="tailor" hidden>
+        <div id="pieces"></div>
+        <div id="pattern"></div>
+        <div id="extras"></div>
       </div>
-      <button id="btn-start-battle" class="royal-btn primary pulse-glow">
-        <span>⚔️</span> ابدأ المعركة
-      </button>
-    </footer>
+      <div class="status" id="save-status" aria-live="polite"></div>
+      <button id="customize"></button>
+    </aside>
   </div>
 
   <div id="modal-characters" class="modal hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>👤 اختيار الشخصية</h2>
+        <h2>تخصّص القتال</h2>
         <button class="close-modal" data-close="modal-characters">✕</button>
       </div>
       <div id="characters-grid" class="cards-grid"></div>

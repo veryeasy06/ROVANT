@@ -163,3 +163,8 @@
 تم التأكد من تطابق مواقع الرؤوس والألوان والمثلثات وأوزان العظام في النموذج قبل إضافة قناع الملابس وبعده. عاينت الطقم على المجسم داخل Chromium مع WebGL، وصححت اتجاه الشعار. التالي دمج الخزانة في اللوبي والجولة.
 
 الملفات: avatar.js fieldwear.js offline.js models/scout.glb ASSETS_LICENSES.md
+
+## V43.14 | Launch an interactive hangar and persist cosmetic outfits across matches
+اللوبي متاح على feature/v43-lobby-wardrobe. معاينة فعلية وتدوير وتكبير و٤ أطقم و٥ قطع و٣ أنماط ونظارات وسترة. اجتاز wardrobe.py وgameplay.py وفحص الأوفلاين على Chromium مع محاكاة اللمس. تم التحقق من ٣٥ بوت ومن حفظ الزي عند إعادة التحميل ونقله للمباراة دون تغيير التخصص. التالي تجهيز المركبات الميدانية. التشغيل عبر python -m http.server 8080 من جذر المشروع.
+
+الملفات: index.html interface.js main.js offline.js style.css hangar.js lobby.css lobby.js tests/visual/wardrobe.py

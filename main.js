@@ -1,3 +1,4 @@
+import {Lobby} from './lobby.js';
 import {prepareAvatar} from './avatar.js';
 import {PerformanceMonitor} from './performance.js';
 import {contactPatch,fleetOcclusion} from './lighting.js';
@@ -97,8 +98,7 @@ class ROVANTGame {
       onSensitivityChange: (s) => { this.sensitivity = s; },
 
       onSelectCharacter: (char) => {
-        this.selectedCharacter = char;
-        if (this.mode === 'lobby') this.buildLobbyShowcase();
+        this.selectedCharacter = this.lobby.configure(char);
       },
 
       onMoveInput: (x, y) => {
@@ -184,6 +184,7 @@ class ROVANTGame {
       if(gate&&!this.adminFly&&!this.player.inVehicle)gate.open=!gate.open;
     };
     setupPreferences(this);
+    this.lobby=new Lobby(this);
     document.getElementById('skip-win').onclick=()=>{if(this.winUntil)this.endMatch(true);};
     this.bindGlobalControls();
     this.enterLobby();
@@ -336,6 +337,8 @@ class ROVANTGame {
     for (const child of this.scene.children) {
       if (child !== this.camera) child.traverse(collect);
     }
+    if(this.scene.background?.isTexture)resources.add(this.scene.background);
+    this.scene.background=null;
     if(this.scene.environment)resources.add(this.scene.environment);
     this.scene.environment=null;
     this.contact=null;
@@ -377,45 +380,9 @@ class ROVANTGame {
     this.fleet=[];this.vehicle=null;this.lootManager=null;this.enemyManager=null;this.safeZone=null;
     this.scene.fog=null;
     this.renderer.toneMapping=THREE.NoToneMapping;
-    this.scene.background=new THREE.Color(0x172438);
-    this.scene.add(new THREE.HemisphereLight(0xffe8c7,0x8191aa,2));
-    const key=new THREE.DirectionalLight(0xffd796,3);
-    key.position.set(3,5,3);this.scene.add(key);
-    this.buildLobbyShowcase();
+    this.lobbyRig=buildCharacterRig(this.selectedCharacter,true);
+    this.lobby.show(this.lobbyRig);
     this.sound.startBGM('lobby');
-  }
-
-  buildLobbyShowcase() {
-    if (this.lobbyRig) {
-      this.lobbyRig.root.traverse(node=>{
-        if(node.isSkinnedMesh)node.skeleton.dispose();
-        if(node.isMesh){node.geometry.dispose();node.material.dispose();}
-      });
-      this.lobbyRig.root.removeFromParent();
-    }
-
-    this.lobbyRig = buildCharacterRig(this.selectedCharacter, true);
-
-    const y = 0;
-    this.lobbyRig.root.position.set(0, y, 6);
-    this.lobbyRig.root.rotation.y = Math.PI + 0.25;
-    this.scene.add(this.lobbyRig.root);
-
-    if(this.lobbyPedestal?.parent)return;
-    const ped = this.lobbyPedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.5, 1.8, 0.25, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0x18181b,
-        metalness: 0.8,
-        roughness: 0.2
-      })
-    );
-
-    ped.position.set(0, y + 0.1, 6);
-    this.scene.add(ped);
-
-    this.camera.position.set(0, y + 1.8, 10.4);
-    this.camera.lookAt(0, y + 1.25, 6);
   }
 
   async startBattle() {
@@ -477,6 +444,8 @@ class ROVANTGame {
     this.ui.mapWorld=null;
     this.fleet=[];
     this.vehicle=this.lootManager=this.enemyManager=this.safeZone=this.player=null;
+    this.camera.fov=this.fov;
+    this.camera.clearViewOffset();
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.015;
     this.world = new IslandWorld(this.scene, this.quality, true);
@@ -1048,10 +1017,10 @@ class ROVANTGame {
     this.lastTime = now;
 
     if (this.mode === 'lobby') {
-      if(this.lastLobbyFrame&&now-this.lastLobbyFrame<60)return;
+      if(this.lastLobbyFrame&&now-this.lastLobbyFrame<(this.lobby.moving?24:65))return;
       this.lastLobbyFrame=now;
       if (this.lobbyRig) {
-        this.lobbyRig.root.rotation.y += dt * 0.45;
+        this.lobby.draw(now);
       }
 
       this.renderer.render(this.scene, this.camera);
