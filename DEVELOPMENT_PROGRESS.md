@@ -148,3 +148,8 @@
 تماثلت الإحداثيات والاتجاهات وFOV والدقة في 16 زوجًا دون أخطاء. نجحت العودة للّوبي خمس مرات والأوفلاين باللمس والكمبيوتر والإعدادات والفوز والتخطي والأدمن. عينة MEDIUM الأخيرة 1316.46 مقابل 1080.22 مللي ثانية على SwiftShader. التالي حزم المشروع والتقرير.
 
 الملفات: ASSETS_LICENSES.md tests/visual/measure.py tests/visual/RUN_V43.md tests/visual/validate_details.py
+
+## V43.11 | Record release measurements, limitations and resumption point
+تسليم محلي على feature/v43-environment-upgrade من 8b15d4b. رابط اللعبة الخاص على المنفذ 3000 بالمسار /v43/ وصفحة المقارنة والتنزيل /v43-review/. تم اختبار عرض التقرير عند 1280 و390 بكسل. للتشغيل من الجذر python -m http.server 8080 --bind 127.0.0.1. راجع V43_QA.md وtests/visual/RUN_V43.md. نقطة الاستكمال قياس HIGH على بطاقة فعلية واختبار لمس فعلي وتنعيم إمساك الأسلحة والقدمين. لم يتم نشر أو دمج أو رفع التغييرات.
+
+الملفات: V43_QA.md
