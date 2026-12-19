@@ -16,3 +16,8 @@
 تم فحص 04 و06 و10 على Medium. ظهرت ظلال السقف والأشجار وتحسن تدرج السماء. رُفع الضوء المرتد قليلاً لتفاصيل الخشب. لم نعتمد CSM أو SSAO بسبب كلفة التمريرات الإضافية، وخصصنا إضاءة البيئة للجودتين الأعلى. التالي الخامات.
 
 الملفات: lighting.js main.js scenery.js world.js offline.js
+
+## 04 Terrain | blend slopes, fields, beaches and road shoulders
+فحص 09 و04 و02 داخل اللعبة مع أطلس سبع خامات وتفاصيل سطحية. بقيت القمم مخروطيّة وتتطلب تنويع التضاريس. التالي الجبال.
+
+الملفات: terrain.js surfaces.js world.js offline.js ASSETS_LICENSES.md textures/terrain.webp textures/field-normal.webp

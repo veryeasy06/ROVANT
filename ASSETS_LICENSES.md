@@ -8,3 +8,6 @@ The textures below are distributed under [CC0 1.0](https://polyhaven.com/license
 
 ## Existing and in-project art
 The original project supplies rovant.png and its ROVANT identity. Their use here is limited to this game. No additional rights to the existing project art are granted by this register. All other new meshes and effects are constructed in the game code unless listed above. No third-party game models, music, screenshots or reference-image backdrops were imported.
+
+### Ground atlas
+Each source uses the same CC0 terms. The atlas combines eight 512-pixel cells from [Grass Ground](https://polyhaven.com/a/grass_ground), [Withered Grass](https://polyhaven.com/a/withered_grass), [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01), [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01), [Rock Face 03](https://polyhaven.com/a/rock_face_03) including its OpenGL normals, [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) and [Snow 01](https://polyhaven.com/a/snow_01). The grass normal is also downsampled separately to field-normal.webp. Blending and tints are applied at runtime.

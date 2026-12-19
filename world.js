@@ -1,3 +1,4 @@
+import {terrainMaterial,habitat} from './terrain.js';
 import {sunRig} from './lighting.js';
 import {daylight,plantShadeTrees} from './scenery.js';
 import {housePlan,buildExterior} from './housing.js';
@@ -588,19 +589,7 @@ export class IslandWorld {
         this.scene.add(foam);
       }
     }
-    this.terrainMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,map:this.textures.ground,
-      bumpMap:this.quality==='low'?null:this.textures.ground,bumpScale:.045});
-    // Break up the smooth vertex shading on rock faces at medium distance.
-    this.terrainMaterial.onBeforeCompile=shader=>{
-      shader.vertexShader='varying vec3 landPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nlandPoint=position;');
-      shader.fragmentShader='varying vec3 landPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-        vec2 patchUV=vec2(landPoint.x+.33*landPoint.z,landPoint.y+.17*landPoint.z);
-        float patchTone=texture2D(map,patchUV*.006).g+texture2D(map,patchUV*.019).g-1.48;
-        float cliff=smoothstep(43.,145.,landPoint.y);
-        float streak=sin(landPoint.y*.31+landPoint.x*.04+patchTone*3.);
-        diffuseColor.rgb*=1.+patchTone*(.52+cliff*1.07)+cliff*.075*streak;`);
-    };
+    this.terrainMaterial=terrainMaterial(this.quality);
     for(const [x,z,rx,rz,y] of this.lakes){
       const g=new THREE.BufferGeometry(), vertices=[x,y-2,z], indices=[];
       const count=160;
@@ -624,27 +613,21 @@ export class IslandWorld {
       uv.setXY(i,x/9,z/9);
     }
     g.computeVertexNormals();
-    const grass=new THREE.Color(0x8fac48),dry=new THREE.Color(0xb5b75c);
-    const rock=new THREE.Color(0x827e77),snow=new THREE.Color(0xf3f7ff),sand=new THREE.Color(0xe2cd98);
-    const shale=new THREE.Color(0x423e42),pine=new THREE.Color(0x537834);
-    const c=new THREE.Color(),rgb=new Uint8Array(p.count*3);
+    const weights=new Uint8Array(p.count*3);
     for(let i=0;i<p.count;i++){
-      const h=p.getY(i),up=g.attributes.normal.getY(i);
-      c.copy(grass).lerp(dry,this.terrainNoise(p.getX(i)/65,p.getZ(i)/65,71));
-      const x=p.getX(i),z=p.getZ(i);
-      const patch=this.terrainNoise(x/148,z/120,315);
-      const flank=1-this.smooth(.61,.93,up);
-      const layer=.5+.5*Math.sin(h*.18+x*.034+patch*7);
-      c.lerp(pine,.48*patch);
-      c.lerp(rock,Math.max(this.smooth(84,191,h),flank));
-      c.lerp(shale,(.14+.53*layer)*Math.max(flank,this.smooth(117,223,h)));
-      c.lerp(snow,this.smooth(253,381,h+74*(patch-.5))*this.smooth(.52,.92,up));
-      c.lerp(sand,1-this.smooth(2,8,h));
-      rgb[i*3]=Math.round(c.r*255);
-      rgb[i*3+1]=Math.round(c.g*255);
-      rgb[i*3+2]=Math.round(c.b*255);
+      const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
+      const f=habitat(this,x,z,y);
+      for(let k=0;k<3;k++)weights[i*3+k]=Math.round(255*f[k]);
+      // Exactly matching normals across shared chunk borders.
+      if(i%(n+1)===0||i%(n+1)===n||i<=n||i>=n*(n+1)){
+        const step=500/n;
+        const dx=this.landHeight(x-step,z)-this.landHeight(x+step,z);
+        const dz=this.landHeight(x,z-step)-this.landHeight(x,z+step);
+        const length=Math.hypot(dx,2*step,dz);
+        g.attributes.normal.setXYZ(i,dx/length,2*step/length,dz/length);
+      }
     }
-    g.setAttribute('color',new THREE.BufferAttribute(rgb,3,true));
+    g.setAttribute('habitat',new THREE.BufferAttribute(weights,3,true));
     const mesh=new THREE.Mesh(g,this.terrainMaterial);mesh.receiveShadow=true;this.scene.add(mesh);const key=`${cx},${cz}`;this.tileMeshes.set(key,mesh);this.terrainTiles.set(key,{p,n,cx,cz});
   }
   streamTerrain(pos,force){
